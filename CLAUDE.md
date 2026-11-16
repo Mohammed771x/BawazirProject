@@ -158,7 +158,21 @@ plugin registrant. Gradle can then produce an APK that opens but has no native
 plugins registered. Check that the release registrant contains `FlutterTtsPlugin`
 and `SpeechToTextPlugin` and excludes `IntegrationTestPlugin`.
 
-Release is currently signed with the **debug key**. It installs and runs, and it
+**The Play bundle (closed testing).** Signed with the upload key in
+`android/key.properties` + `wordos-play-upload.jks` (both git-ignored, kept by
+the owner), and only when asked, so student APKs stay on the debug key:
+
+```bash
+cd mobile
+WORDOS_UPLOAD_SIGNING=1 flutter build appbundle --release --build-number <above the last upload, e.g. 2008> \
+  --dart-define=WORDOS_MOCK=false --dart-define=WORDOS_API_BASE_URL=https://wordos-api.onrender.com/api
+```
+
+It ends with "failed to strip debug symbols" (no NDK strip tool here), and the
+bundle is still written to `build/app/outputs/bundle/release/app-release.aab`
+and signed. Check it with `jarsigner -verify` (signer `CN=WordOS Upload`).
+
+APK release is currently signed with the **debug key**. It installs and runs, and it
 is not a store-ready build: a real upload key is still to be created, and
 switching to one later means anyone who installed this must uninstall first.
 
