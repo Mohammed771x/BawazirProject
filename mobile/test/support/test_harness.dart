@@ -23,7 +23,8 @@ class FakeTokenStore extends TokenStore {
   String? get refreshToken => _refresh;
 
   @override
-  Future<String?> restore() async => _value;
+  Future<TokenRestore> restore() async =>
+      _value == null ? TokenRestore.none : TokenRestore.found;
 
   @override
   Future<void> save(String token, {String? refreshToken}) async {

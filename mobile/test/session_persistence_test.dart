@@ -30,6 +30,9 @@ void main() {
   /// Whether `/hub` accepts the token it is given.
   late bool hubAcceptsToken;
 
+  /// How many `/auth/refresh` calls to answer by dropping the connection.
+  late int refreshRepliesToLose;
+
   Future<HttpWordOsApi> start() async {
     paths = [];
     signedOut = 0;
@@ -42,6 +45,15 @@ void main() {
       paths.add(request.uri.path);
 
       if (request.uri.path.endsWith('/auth/refresh')) {
+        // The reply that never arrives: the server did its work and the
+        // socket died before the answer got back (ADR-142).
+        if (refreshRepliesToLose > 0) {
+          refreshRepliesToLose--;
+          final socket =
+              await request.response.detachSocket(writeHeaders: false);
+          socket.destroy();
+          return;
+        }
         request.response.statusCode = refreshStatus;
         if (refreshBody != null) {
           request.response.headers.contentType = ContentType.json;
@@ -87,6 +99,7 @@ void main() {
     refreshStatus = 200;
     refreshBody = {'token': 'new-access-token', 'refreshToken': 'rotated'};
     hubAcceptsToken = true;
+    refreshRepliesToLose = 0;
   });
 
   tearDown(() async => server.close(force: true));
@@ -182,5 +195,56 @@ void main() {
     await expectLater(api.hub(), throwsA(isA<ApiException>()));
 
     expect(signedOut, 1);
+  });
+
+  // ── ADR-142: "after two hours on the iPhone it asks me to sign in again" ──
+
+  test('a refresh nobody answered is reported as that, not as a 401', () async {
+    // The interceptor used to pass the original 401 on. Every caller then
+    // read "your session is over" — and the cold start acted on it, deleting
+    // both tokens, so a weak signal at launch was a permanent sign-out.
+    refreshStatus = 503;
+    refreshBody = null;
+
+    final api = await start();
+
+    final error = await api.hub().then<ApiException?>((_) => null,
+        onError: (Object e) => ApiException.from(e));
+
+    expect(error, isNotNull);
+    expect(error!.isUnauthorized, isFalse,
+        reason: 'nobody refused anything; saying 401 is what signed them out');
+    expect(error.isServerError, isTrue);
+    expect(signedOut, 0);
+  });
+
+  test('a refresh whose answer was lost is retried at once', () async {
+    // The server rotated the token and the reply died on the way. It honours
+    // the old token again for sixty seconds — so the retry has to happen now,
+    // not on the next request, which may be hours later and would revoke the
+    // whole session.
+    refreshRepliesToLose = 1;
+
+    final api = await start();
+    await api.hub();
+
+    expect(paths.where((p) => p.endsWith('/auth/refresh')).length, 2,
+        reason: 'the lost exchange was retried straight away');
+    expect(signedOut, 0);
+    expect(token, 'new-access-token');
+    expect(refreshToken, 'rotated');
+  });
+
+  test('a refused-for-rate refresh is not hammered', () async {
+    // 429 is an answer. Asking again at once is the thing it just refused.
+    refreshStatus = 429;
+    refreshBody = null;
+
+    final api = await start();
+    await expectLater(api.hub(), throwsA(isA<ApiException>()));
+
+    expect(paths.where((p) => p.endsWith('/auth/refresh')).length, 1);
+    expect(signedOut, 0);
+    expect(refreshToken, 'a-good-refresh-token');
   });
 }

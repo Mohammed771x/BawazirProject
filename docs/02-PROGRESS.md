@@ -14,7 +14,34 @@
 > **The live state of the project.** Update this at the end of every working session.
 > A new session should read `CLAUDE.md` → this file → then start at "Next up".
 
-**Last updated:** 2026-11-16 (account deletion and email verification — ADR-140, ADR-141)
+**Last updated:** 2026-11-28 (iPhone sign-outs after leaving the app — ADR-142)
+
+> **2026-11-28 — iPhone users asked to sign in again "after two hours" (ADR-142).**
+> Local, not committed. App **1.3.5+9**, app-only, with no server change and no migration.
+> - **The cause.** Leaving the app sends the App-Time event, and after 15 idle
+>   minutes that request refreshes the token at the moment iOS suspends the app.
+>   The rotated pair could be lost, and the old token replayed hours later was
+>   revoked (`REFRESH_REUSED`). There were also three more ways to see the sign-in form:
+>   - the Keychain class could not save while the phone was locked;
+>   - an unanswered refresh surfaced as a 401, which `restore()` treated as a sign-out;
+>   - any failure at launch showed the sign-in form.
+> - **The fix.** iOS keeps the app alive 25 s after it leaves the screen. Keychain
+>   items are `first_unlock_this_device`, with migration. An unanswered refresh is
+>   retried at once (inside the server's 60 s) and reported as a network error.
+>   A stored session that cannot be confirmed waits on the launch screen with a
+>   retry, not on the sign-in form.
+> - **Verified:** `flutter analyze` clean, `flutter test` all passing (7 new tests).
+>   On the simulator against an API with a 1-minute token, three things were checked:
+>   - old-class Keychain tokens migrated and stayed signed in;
+>   - a refresh reply dropped on leaving the app was recovered;
+>   - an offline cold start waited and then recovered.
+>
+>   **On a real iPhone 16 Pro Max (iOS 26.5).** A 1.3.4 session was stored on
+>   the phone, then 1.3.5 was installed over it. 1.3.5 called `GET /api/me → 200`
+>   with no sign-in. The test used the local API.
+>
+> **Next:** ship 1.3.5 to the App Store (and the Play bundle). If a sign-out is
+> still reported, raise `WordOs:RefreshReplayGraceSeconds` (configuration).
 
 > **2026-11-16 — Delete account, and a code to confirm the email (ADR-140, ADR-141).**
 > Local, not committed. App **1.3.4+8**.

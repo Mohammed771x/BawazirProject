@@ -413,6 +413,17 @@ class AppStrings {
   String get signIn => _('Sign in', 'تسجيل الدخول');
   String get signUp => _('Create account', 'إنشاء حساب');
   String get signOut => _('Sign out', 'تسجيل الخروج');
+
+  /// The launch screen, when a stored session could not be confirmed yet
+  /// (ADR-142). It says the learner is still signed in, because they are.
+  String get sessionStalled => _(
+      "Couldn't open your saved session yet.",
+      'تعذّر فتح جلستك المحفوظة الآن.');
+  String get stillSignedIn => _(
+      "You're still signed in — we'll keep trying.",
+      'ما زلت مسجّلًا دخولك، وسنعيد المحاولة تلقائيًا.');
+  String get useAnotherAccount =>
+      _('Sign in with another account', 'تسجيل الدخول بحساب آخر');
   String get signOutConfirm => _(
         'You will need to sign in again to continue learning.',
         'ستحتاج إلى تسجيل الدخول مرة أخرى لمتابعة التعلّم.',

@@ -3,7 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/models/enums.dart';
+import '../core/l10n/app_strings.dart';
 import '../core/storage/preferences_providers.dart';
+import '../core/theme/app_tokens.dart';
+import '../core/widgets/app_widgets.dart';
 import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register_screen.dart';
@@ -73,7 +76,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       final session = ref.read(sessionProvider);
       final path = state.matchedLocation;
 
-      if (session.restoring) {
+      // A stored session the app could not confirm yet stays on the launch
+      // screen, which says why and retries. It is not a signed-out learner,
+      // and sending it to the sign-in form told them it was (ADR-142).
+      if (session.restoring || (session.stalled && !session.isSignedIn)) {
         return path == Routes.splash ? null : Routes.splash;
       }
 
@@ -254,13 +260,50 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
-class _SplashScreen extends StatelessWidget {
+class _SplashScreen extends ConsumerWidget {
   const _SplashScreen();
 
   @override
-  Widget build(BuildContext context) {
-    return const Scaffold(
-      body: Center(child: CircularProgressIndicator()),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionProvider);
+    if (!session.stalled) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    // The session is stored and unconfirmed — offline, a slow server, a
+    // keychain that has not answered. Retried on its own (and on returning to
+    // the app), with a way out for someone who wants another account.
+    final strings = ref.watch(stringsProvider);
+    final controller = ref.read(sessionProvider.notifier);
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ErrorView(
+              message: session.error ?? strings.sessionStalled,
+              retryLabel: strings.retry,
+              onRetry: controller.retryRestore,
+              healsItself: true,
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: Text(
+                strings.stillSignedIn,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextButton(
+              onPressed: controller.signOut,
+              child: Text(strings.useAnotherAccount),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

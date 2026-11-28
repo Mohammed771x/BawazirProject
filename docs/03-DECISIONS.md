@@ -6909,3 +6909,100 @@ Brevo already sends the reset codes in production.
 **Consequences.** One additive migration (`EmailVerification`, five nullable
 or defaulted columns), safe to apply before the deploy. Each registration
 costs one email from the Brevo quota, and each resend another.
+
+---
+
+## ADR-142 — Leaving the app does not end the session (iPhone sign-outs "after two hours")
+
+**Status:** accepted · **Date:** 2026-11-28
+
+**Report.** An App Store user: leave the app on the iPhone, come back about two
+hours later, and it asks for a sign-in. ADR-093 fixed the Android version of
+this complaint. iOS hit causes ADR-093 did not reach. All were reproduced
+against a local API with a one-minute access token, through a loopback proxy
+that can delay or drop `/auth/refresh` replies, on the iPhone 17 Pro Max
+simulator.
+
+### What was found
+
+1. **The refresh fires at the moment the app is left.** Going to the background
+   sends the "App Time ended" event (ADR-125). After fifteen idle minutes that
+   POST is the request that finds the access token expired, so it starts a
+   refresh just as iOS is about to suspend the app. Seen in the proxy log:
+   `POST /api/events → 401`, then `POST /api/auth/refresh → 200` within the
+   same second as the app left the screen. The server rotates the token. If the
+   app is suspended, or killed, before it reads the reply, the new pair is lost.
+   Two hours later the app presents the old token. It is used and outside the
+   60-second replay allowance, so the server must read it as theft. It revokes
+   the whole family and answers `REFRESH_REUSED`. Reproduced on the server with
+   curl: refresh, discard the reply, wait 65 s, refresh with the old token →
+   `401 REFRESH_REUSED`, and the token issued in between is now
+   `INVALID_REFRESH` too.
+2. **The Keychain could not save while the phone was locked.**
+   `flutter_secure_storage` defaults to `WhenUnlocked`. A refresh that finished
+   after the learner locked the phone rotated the token on the server. The
+   write here then failed silently, and the next cold start replayed the
+   exchanged token. The result is the same revocation.
+3. **A refresh nobody answered was reported as a 401.** The interceptor left
+   the tokens alone (ADR-093) but passed the original 401 on. The cold start's
+   `restore()` deletes both tokens on a 401. So opening the app on a weak
+   signal after the access token had lapsed signed the learner out for good.
+4. **Any failure at launch showed the sign-in form.** An unreachable server, a
+   slow one, and a Keychain that had not answered all landed on it. A Keychain
+   timeout was treated as "no tokens". iOS refuses Keychain reads while the
+   phone is locked or the app is being pre-warmed. The tokens were usually
+   still stored; the screen still said the session was over, and the learner
+   signed in again.
+5. **The refresh request had no receive timeout.** A reply that died on a
+   dead socket left the exchange hanging past the server's 60-second
+   allowance.
+
+### Decided
+
+- **iOS keeps the app alive for 25 s after it leaves the screen**
+  (`AppDelegate.swift`, `beginBackgroundTask`). It observes
+  `didEnterBackgroundNotification` because the app uses the scene lifecycle.
+  25 s covers the refresh's own timeout and is under the ~30 s iOS allows.
+- **Keychain class `first_unlock_this_device`** (`TokenStore.options`).
+  Existing items are migrated on the first launch. The plugin's reads filter
+  on accessibility, so the old items would otherwise be invisible and the
+  update itself would sign everyone out. The migration reads under the old
+  class, deletes, then writes. The plugin's delete ignores accessibility, so
+  deleting after writing would remove both. The refresh token is written
+  first, because it is the one that cannot be recovered.
+- **An unanswered refresh is retried at once,** twice, 1 s and 3 s apart. It
+  is retried on a timeout, a dead socket or a 5xx, but never on a 429. The
+  refresh now has a 20 s receive timeout. Even a fully timed-out first
+  attempt is retried about 21 s later, inside the server's minute.
+- **An unanswered refresh reports its own failure** (`NETWORK`, `TIMEOUT`,
+  `SERVER_ERROR`, `RATE_LIMITED`), not the 401 that prompted it.
+- **Only the server ends a session at launch.** `restore()` clears tokens on
+  a 401/403 only when the API layer has already dropped the refresh token
+  because the server refused it. `TokenStore.restore()` returns `found`,
+  `none` or `unreadable`. It retries a slow Keychain three times, and a
+  timeout throws instead of returning null.
+- **A stored session that cannot be confirmed yet stays on the launch screen**
+  (`SessionState.stalled`). The screen says the learner is still signed in and
+  retries on its own: backing off from 2 s to 20 s, and again on returning to
+  the app. It offers "Sign in with another account", which is an ordinary
+  sign-out.
+
+### Not changed
+
+`RefreshReplayGraceSeconds` stays 60. A longer allowance would also rescue a
+reply lost to suspension. But it widens the window in which a stolen spent
+token is accepted, which is the security trade-off ADR-093 asked the product
+owner to own. The client now retries inside the minute, and keeps itself awake
+long enough to do so, so the allowance does not need to grow. If a sign-out
+is still reported after 1.3.5, raising it is the next lever. It is
+configuration, so no deploy is needed.
+
+**Consequences.** No server change, no migration, no cost. The fix is in the
+app: iOS needs 1.3.5 through App Store review, and Android gets the client
+half in the same release. The first launch of 1.3.5 on an iPhone moves the
+tokens to the new Keychain class silently. Tests:
+`test/session_persistence_test.dart` (3 new: an unanswered refresh is not a 401,
+a lost reply is retried at once, a 429 is not retried) and
+`test/stay_signed_in_test.dart` (4: no signal at launch, an unreadable
+Keychain, a refused session still ends, another account reachable offline).
+The two interceptor tests fail on the previous code.

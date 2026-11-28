@@ -7,17 +7,29 @@ import '../../core/api/wordos_api.dart';
 import '../../core/models/models.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/storage/preferences_providers.dart';
+import '../../core/storage/token_store.dart';
 
 class SessionState {
   const SessionState({
     this.user,
     this.restoring = true,
+    this.stalled = false,
     this.busy = false,
     this.error,
   });
 
   final UserProfile? user;
   final bool restoring;
+
+  /// A stored session exists and could not be confirmed yet — the server did
+  /// not answer, or the keychain did not.
+  ///
+  /// **Not signed out.** The learner is kept on the launch screen with a way
+  /// to try again, because the sign-in form is a claim that their session has
+  /// ended, and nothing has ended it (ADR-142). It used to be exactly that
+  /// screen: an iPhone opening the app on a weak signal after a couple of
+  /// hours was shown "sign in" with its tokens still stored.
+  final bool stalled;
   final bool busy;
   final String? error;
 
@@ -26,6 +38,7 @@ class SessionState {
   SessionState copyWith({
     UserProfile? user,
     bool? restoring,
+    bool? stalled,
     bool? busy,
     String? error,
     bool clearUser = false,
@@ -34,6 +47,7 @@ class SessionState {
       SessionState(
         user: clearUser ? null : (user ?? this.user),
         restoring: restoring ?? this.restoring,
+        stalled: stalled ?? this.stalled,
         busy: busy ?? this.busy,
         error: clearError ? null : (error ?? this.error),
       );
@@ -59,13 +73,24 @@ class SessionController extends Notifier<SessionState> {
 
   Future<void> restore() async {
     final tokens = ref.read(tokenStoreProvider);
-    final token = await tokens.restore();
+    final stored = await tokens.restore();
+
+    // The keychain did not answer. There may well be a session in it; saying
+    // "sign in" here is how a locked or pre-warming iPhone lost one.
+    if (stored == TokenRestore.unreadable) {
+      state = SessionState(
+        restoring: false,
+        stalled: true,
+        error: ref.read(stringsProvider).sessionStalled,
+      );
+      return;
+    }
 
     // A stored refresh token is enough to carry on: the access token may have
     // expired while the app was closed, and the API layer will exchange it on
     // the first 401.
-    if (token == null && tokens.refreshToken == null) {
-      state = state.copyWith(restoring: false, clearUser: true);
+    if (stored == TokenRestore.none) {
+      state = state.copyWith(restoring: false, stalled: false, clearUser: true);
       return;
     }
     try {
@@ -73,17 +98,40 @@ class SessionController extends Notifier<SessionState> {
       state = SessionState(user: user, restoring: false);
     } catch (rawError) {
       final e = ApiException.from(rawError);
-      // Only a rejected session signs the user out. Being offline at launch
-      // must not discard a perfectly good session — the user opens the app on a
-      // train and finds themselves logged out otherwise.
-      if (e.isUnauthorized || e.isForbidden) {
+
+      // Over only when the server said so. A refused refresh token reaches
+      // here with the tokens already dropped by the API layer; a 401 with the
+      // refresh token still in hand means the exchange never got an answer,
+      // and deleting the tokens over that was the permanent sign-out behind
+      // "after two hours it asks me to sign in again" (ADR-142).
+      final refused = (e.isUnauthorized || e.isForbidden) &&
+          (tokens.refreshToken == null || tokens.refreshToken!.isEmpty);
+      if (refused) {
         await tokens.clear();
         state = const SessionState(restoring: false);
       } else {
-        state = SessionState(restoring: false, error: _message(e));
+        // Offline, timed out, the server waking up, rate limited: the session
+        // is untouched, and the launch screen says so and offers a retry.
+        state = SessionState(restoring: false, stalled: true, error: _message(e));
       }
     }
   }
+
+  /// Tries again to confirm a stalled session.
+  ///
+  /// Quietly: the launch screen keeps showing its message while this runs, so
+  /// its retry timer survives and backs off instead of starting over.
+  Future<void> retryRestore() async {
+    if (_retrying || !state.stalled) return;
+    _retrying = true;
+    try {
+      await restore();
+    } finally {
+      _retrying = false;
+    }
+  }
+
+  bool _retrying = false;
 
   Future<bool> signIn(String email, String password) =>
       _authenticate(() => _api.login(email: email, password: password));

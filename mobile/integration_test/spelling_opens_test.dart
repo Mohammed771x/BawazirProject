@@ -73,7 +73,8 @@ class _MemoryTokenStore extends TokenStore {
   @override
   String? get refreshToken => _r;
   @override
-  Future<String?> restore() async => _t;
+  Future<TokenRestore> restore() async =>
+      _t == null ? TokenRestore.none : TokenRestore.found;
   @override
   Future<void> save(String token, {String? refreshToken}) async {
     _t = token;

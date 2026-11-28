@@ -111,8 +111,18 @@ class HttpWordOsApi implements WordOsApi {
             // reported as what it is. The access token is still expired, so the
             // next request will 401 again and try the refresh again — which is
             // right, because by then the connection may be back.
+            //
+            // **As what it is** means the refresh's own failure, not the 401
+            // that prompted it. Passing the 401 on told every caller "your
+            // session is over" when nothing had ended — and the cold start
+            // believed it: `restore()` deleted both tokens on a 401, so an
+            // iPhone that opened the app on a weak connection after the access
+            // token had lapsed signed the learner out for good (ADR-142).
             case _Refresh.unavailable:
-              handler.next(error);
+              final failure = _lastRefreshFailure;
+              handler.next(failure == null
+                  ? error
+                  : failure.copyWith(requestOptions: error.requestOptions));
               return;
           }
 
@@ -159,10 +169,25 @@ class HttpWordOsApi implements WordOsApi {
   /// exchange the (single-use) refresh token exactly once between them.
   Future<_Refresh>? _refreshInFlight;
 
+  /// Why the last refresh got no answer, for the requests that waited on it.
+  DioException? _lastRefreshFailure;
+
   Future<_Refresh> _refresh() {
     return _refreshInFlight ??= _performRefresh()
       ..whenComplete(() => _refreshInFlight = null);
   }
+
+  /// The pauses before each further attempt at an unanswered refresh.
+  ///
+  /// An unanswered refresh is retried at once, a few times, rather than left
+  /// for the next request. The reason is the server's replay allowance: if
+  /// the first attempt was answered and the answer lost, the server accepts
+  /// the old token again for `RefreshReplayGraceSeconds` (60) and no longer.
+  /// The next request can be hours away — the learner has put the phone down
+  /// — and by then the same retry revokes the session (ADR-142). Even when the
+  /// first attempt waits out its whole 20-second timeout, the second goes out
+  /// about 21 seconds after it, well inside that minute.
+  static const refreshRetryPauses = [Duration(seconds: 1), Duration(seconds: 3)];
 
   Future<_Refresh> _performRefresh() async {
     final refresh = refreshTokenReader?.call();
@@ -171,12 +196,48 @@ class HttpWordOsApi implements WordOsApi {
     // session to recover.
     if (refresh == null || refresh.isEmpty) return _Refresh.rejected;
 
+    _lastRefreshFailure = null;
+    for (var attempt = 0;; attempt++) {
+      final outcome = await _exchange(refresh);
+      final failure = _lastRefreshFailure;
+      if (outcome != _Refresh.unavailable ||
+          failure == null ||
+          !_mayHaveBeenLost(failure) ||
+          attempt >= refreshRetryPauses.length) {
+        return outcome;
+      }
+      await Future<void>.delayed(refreshRetryPauses[attempt]);
+    }
+  }
+
+  /// Whether a failed refresh could have been carried out on the server
+  /// without the answer arriving — the case a prompt retry rescues.
+  ///
+  /// Not a 429: the server answered, and asking again at once is the thing it
+  /// just refused.
+  static bool _mayHaveBeenLost(DioException e) {
+    final status = e.response?.statusCode;
+    if (status != null) return status >= 500;
+    return e.type != DioExceptionType.cancel &&
+        e.type != DioExceptionType.badCertificate;
+  }
+
+  Future<_Refresh> _exchange(String refresh) async {
+    _lastRefreshFailure = null;
     try {
       // A bare Dio: the interceptor above must not fire for this call.
       final response = await Dio(BaseOptions(
         baseUrl: _dio.options.baseUrl,
         contentType: 'application/json',
         connectTimeout: const Duration(seconds: 15),
+        // Bounded, where it used to wait for ever. A reply that is never
+        // coming is a reply the server may already have acted on: the token
+        // was rotated and the answer died on the way. The server honours a
+        // retry of the old token for `RefreshReplayGraceSeconds` (60), so the
+        // retry has to happen inside that minute — which a request hanging on
+        // a dead socket never lets it do (ADR-093, ADR-142).
+        receiveTimeout: const Duration(seconds: 20),
+        sendTimeout: const Duration(seconds: 15),
       )).post<dynamic>('/auth/refresh', data: {'refreshToken': refresh});
 
       final body = (response.data as Map?)?.cast<String, dynamic>();
@@ -197,6 +258,7 @@ class HttpWordOsApi implements WordOsApi {
 
       // 5xx, a timeout, a dead socket, DNS, a server still cold-starting.
       // Nobody has said this session is over.
+      _lastRefreshFailure = e;
       return _Refresh.unavailable;
     }
   }

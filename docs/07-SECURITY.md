@@ -68,6 +68,13 @@ restore the strict rule.
 Keystore), never in `SharedPreferences` — `AppPreferences` is explicitly limited
 to language and theme.
 
+✅ On iOS the Keychain items are `AfterFirstUnlockThisDeviceOnly` (ADR-142):
+readable and writable while the phone is locked once it has been unlocked since
+boot, and never copied into a backup. The previous class, `WhenUnlocked`, could
+not save a refresh that finished just after the learner locked the phone, and a
+stale stored refresh token is a sign-out on the next launch. Excluding backups
+is a tightening: a restored backup can no longer replay an exchanged token.
+
 ✅ A **rejected** session clears the stored token immediately
 (`onUnauthorized`), so a dead token is not replayed on every subsequent request.
 Rejected means the server said so — a 401 or 403 on the refresh exchange. A
