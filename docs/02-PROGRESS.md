@@ -17,8 +17,7 @@
 **Last updated:** 2026-12-19 (the learning funnel — ADR-144)
 
 > **2026-12-19 — The learning funnel (ADR-144).**
-> Local, not committed, on top of ADR-143 and needing its migration. No migration
-> of its own, no app change.
+> **Deployed 2026-12-19** with ADR-143 (`fba6a7b`): API and admin site. No app change.
 > - **What it is.** A new admin page, قمع التعلم: students from registration to the
 >   first Active word, words from being added to Active, the step that loses the
 >   most of each, why, how long each step takes, and the same by platform, version,
@@ -29,11 +28,14 @@
 >   100 → 80 → 60 → 45 → 25 → 12. On a copy of `wordos_dev`, every stage matched
 >   separate SQL. Checked in the browser on desktop and phone widths.
 >
-> **Next:** after the ADR-143 deploy, read the page on production. The local data is
+> **Next:** read the page on production, signed in as the Owner. The local data is
 > test accounts and says nothing about real learners.
 
 > **2026-12-19 — Analytics events fixed and standardised (ADR-143).**
-> Local, not committed. Needs a migration, an API deploy and an app release.
+> **Deployed 2026-12-19:** `StandardAnalyticsEvents` applied on Neon by the owner,
+> then `fba6a7b` live on Render two minutes after the push. Checked from outside
+> only: health, the admin site, and that the new routes ask for a sign-in. The app
+> half is in the repository and waits for the next release, by the owner's choice.
 > - **The cause of the inflated opens.** The app counted every return of *focus*
 >   as an open, and each one asked for the notification permission again. On
 >   Android, once refused, asking brings the focus back, so it repeated.
@@ -48,9 +50,9 @@
 >   app on an Android 17 emulator. Not tried on Android 13–15 or on an iPhone.
 >
 > **Next:**
-> 1. Apply `StandardAnalyticsEvents` on Neon, then deploy the API at once.
-> 2. Release the app: the loop runs on each phone until it updates.
-> 3. Read Settings → التحقق من الأحداث on production, and see whether the fall in
+> 1. Release the app when there are other changes to ship: the loop runs on each
+>    phone until it updates.
+> 2. Read Settings → التحقق من الأحداث on production, and see whether the fall in
 >    learning sessions is real.
 
 > **2026-11-28 — iPhone users asked to sign in again "after two hours" (ADR-142).**
