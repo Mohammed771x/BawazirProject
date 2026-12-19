@@ -141,11 +141,15 @@ class SessionResultView extends ConsumerWidget {
   const SessionResultView({
     super.key,
     required this.result,
+    this.backLabel,
     required this.onClose,
     this.transcript,
   });
 
   final SessionResult result;
+  /// Where [onClose] goes, when it is not the hub.
+  final String? backLabel;
+
   final VoidCallback onClose;
   final SessionContent? transcript;
 
@@ -243,7 +247,10 @@ class SessionResultView extends ConsumerWidget {
         ),
         Padding(
           padding: const EdgeInsets.all(AppSpacing.md),
-          child: FilledButton(onPressed: onClose, child: Text(s.backToHub)),
+          child: FilledButton(
+            onPressed: onClose,
+            child: Text(backLabel ?? s.backToHub),
+          ),
         ),
       ],
     );

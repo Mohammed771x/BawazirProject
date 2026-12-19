@@ -15,6 +15,38 @@ namespace WordOs.Domain.Review;
 /// to the end of the queue so the learner leaves having seen the right meaning
 /// (demo review §48: wrong is never discarded).
 /// </remarks>
+/// <summary>What a run of the review engine is for.</summary>
+public enum ReviewPurpose
+{
+    /// <summary>The weekly measurement itself (rule R9).</summary>
+    Weekly,
+
+    /// <summary>The last finished review's words again (ADR-120).</summary>
+    Practice,
+
+    /// <summary>Difficult words on a day with nothing due (ADR-145).</summary>
+    Reinforcement,
+
+    /// <summary>The questions after the week's film (ADR-146).</summary>
+    Film,
+}
+
+/// <summary>What a question asks for.</summary>
+public enum ReviewQuestionKind
+{
+    /// <summary>What does this word mean?</summary>
+    Meaning,
+
+    /// <summary>What did it mean in this line?</summary>
+    Context,
+
+    /// <summary>Which word was said here?</summary>
+    Gap,
+
+    /// <summary>What happened in the film? About no one word.</summary>
+    Story,
+}
+
 public class WeeklyReview
 {
     private readonly List<WeeklyReviewItem> _items = [];
@@ -58,6 +90,16 @@ public class WeeklyReview
     /// </remarks>
     public bool IsPractice { get; private set; }
 
+    /// <summary>
+    /// Why it is being run. Everything but <see cref="ReviewPurpose.Weekly"/>
+    /// is also <see cref="IsPractice"/>: played like a review, recorded on no
+    /// word, and left out of every weekly figure.
+    /// </summary>
+    public ReviewPurpose Purpose { get; private set; }
+
+    /// <summary>The daily mission it belongs to, when it was started from one.</summary>
+    public Guid? DailyMissionId { get; private set; }
+
     public IReadOnlyList<WeeklyReviewItem> Items => _items;
 
     public static WeeklyReview Start(
@@ -84,6 +126,25 @@ public class WeeklyReview
             PeriodEnd = of.PeriodEnd,
             StartedAt = now,
             IsPractice = true,
+            Purpose = ReviewPurpose.Practice,
+        };
+
+    /// <summary>A round that belongs to a daily mission (ADR-145).</summary>
+    public static WeeklyReview StartForMission(
+        Guid userId,
+        ReviewPurpose purpose,
+        Guid missionId,
+        DateTimeOffset periodStart,
+        DateTimeOffset now) =>
+        new()
+        {
+            UserId = userId,
+            PeriodStart = periodStart,
+            PeriodEnd = now,
+            StartedAt = now,
+            IsPractice = true,
+            Purpose = purpose,
+            DailyMissionId = missionId,
         };
 
     public WeeklyReviewItem AddItem(WeeklyReviewItem item)
@@ -140,7 +201,13 @@ public class WeeklyReviewItem
 
     public int Position { get; private set; }
 
-    public Guid WordId { get; private set; }
+    /// <summary>Null only for a question about the film's story.</summary>
+    public Guid? WordId { get; private set; }
+
+    public ReviewQuestionKind Kind { get; private set; }
+
+    /// <summary>The line the question is about, where there is one.</summary>
+    public string? Context { get; private set; }
 
     public string Prompt { get; private set; } = string.Empty;
 
@@ -161,13 +228,17 @@ public class WeeklyReviewItem
     public DateTimeOffset? AnsweredAt { get; private set; }
 
     public static WeeklyReviewItem Create(
-        Guid wordId,
+        Guid? wordId,
         string prompt,
         IReadOnlyList<string> options,
-        string correct) =>
+        string correct,
+        ReviewQuestionKind kind = ReviewQuestionKind.Meaning,
+        string? context = null) =>
         new()
         {
             WordId = wordId,
+            Kind = kind,
+            Context = context,
             Prompt = prompt,
             OptionsJson = System.Text.Json.JsonSerializer.Serialize(options),
             CorrectAnswer = correct,

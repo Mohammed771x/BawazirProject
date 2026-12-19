@@ -14,7 +14,32 @@
 > **The live state of the project.** Update this at the end of every working session.
 > A new session should read `CLAUDE.md` → this file → then start at "Next up".
 
-**Last updated:** 2026-12-19 (the learning funnel — ADR-144)
+**Last updated:** 2026-12-19 (the Daily Mission and the weekly film — ADR-145, ADR-146)
+
+> **2026-12-19 — The Daily Mission and the weekly film (ADR-145, ADR-146).**
+> On branch `feature/daily-mission`, in the worktree `.claude/worktrees/weekly-film`.
+> **Pushed to `main` 2026-12-19**, after the migration. App 1.4.0 is a tester build only. The demo and exhibition build are kept on `demo/weekly-film`.
+> - **What it is.** One screen with the learner's day: duties, or difficult words three
+>   ways, or Friday's film and its questions. An admin page, المهمة اليومية, with its
+>   figures and its settings.
+> - **Verified.** New tests in every project, one of which compares everything the
+>   pipeline knows before and after. The migration up, down and up on a copy of
+>   `wordos_dev`. On the iPhone simulator against the real models: a duties day, a
+>   reinforcement day (10 of 10 words in both passages) and a film to its end.
+> - **Not tried:** a physical phone, Android, or many films at once.
+>
+> - **The film ships switched off** (owner, 2026-12-19: not ready yet). Friday is then
+>   an ordinary day. The admin site's `filmEnabled` turns it on without a deploy.
+> - **Tester build 1.4.0+10** (`WORDOS_FILM_PREVIEW=true`): a hub card, marked as a
+>   preview, plays the recorded demo film from `assets/film_preview.json`. Other builds
+>   do not show it. Played to its end on the Android emulator in a mock build.
+>
+> **Next:**
+> 1. Done 2026-12-19: the owner applied `DailyMission` on Neon (63 users, 1,511 words, unchanged).
+> 2. Commit and push, after the owner's word. **Never before step 1:** the new API
+>    reads columns the old database does not have.
+> 3. Hand over the APK. Before the deploy it shows no mission card.
+> 4. When the film is wanted, switch it on and read المهمة اليومية after the first Friday.
 
 > **2026-12-19 — The learning funnel (ADR-144).**
 > **Deployed 2026-12-19** with ADR-143 (`fba6a7b`): API and admin site. No app change.

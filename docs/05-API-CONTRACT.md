@@ -279,6 +279,58 @@ handed one item at a time instead of a fixed list.
 
 > The client renders `availability` verbatim. It never computes it (R1).
 
+## Daily Mission (ADR-145, ADR-146)
+
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/daily-mission` | — → `DailyMission` (makes today's if there is none; the same one all day) |
+| POST | `/daily-mission/reinforcement` | `{mode: MULTIPLE_CHOICE\|READING\|LISTENING}` → `{mode, review: WeeklyReviewSession\|null, session: SkillSession\|null}` |
+| POST | `/daily-mission/film` | — → `{status}` (asks for the film, or again after a failure) |
+| GET | `/daily-mission/film` | — → `WeeklyFilm` |
+| POST | `/daily-mission/film/progress` | `{stage: OPENED\|WATCHED}` → 204 |
+| POST | `/daily-mission/film/review` | — → `WeeklyReviewSession` |
+
+Every request may carry `X-WordOS-Utc-Offset` (minutes ahead of UTC). It decides which
+calendar day "today" is, and nothing else.
+
+```jsonc
+// DailyMission — {"enabled": false} and nothing more when it is switched off
+{ "enabled": true, "missionId": "…", "date": "2026-12-19",
+  // CORE_SKILL_DUTIES | SUPPLEMENTAL_VOCABULARY_REVIEW | WEEKLY_FILM
+  // | FREE_PRACTICE (nothing to make a mission of: missionId is null)
+  "kind": "CORE_SKILL_DUTIES",
+  "status": "IN_PROGRESS",      // PENDING | IN_PROGRESS | COMPLETED
+  "isRestDay": false,
+  // null | NO_DUTIES | NO_WEEKLY_WORDS | RECENTLY_REVIEWED | NOTHING_DIFFICULT | NO_WORDS
+  "notice": null,
+  "progress": { "total": 11, "completed": 7, "remaining": 4, "percentage": 63 },
+  "recommended": { "skill": "READING", "wordCount": 4 },   // a suggestion; null when done
+  "skills": [ { "skill": "READING", "status": "AVAILABLE", // | IN_PROGRESS | COMPLETED
+      "total": 4, "completed": 0, "remaining": 4,
+      "waitingAfterThis": 2,    // due too, beyond one sitting
+      "activeSessionId": null,
+      "words": [ { "wordId": "…", "text": "path", "meaning": "سبيل", "state": "LEARNING",
+                   "completed": false, "incorrectAttempts": null } ] } ],
+  "reinforcement": null,        // { selectedMode, words, modes: [{mode, status, available, accuracy}] }
+  "film": null,                 // { status: GENERATING|READY|FAILED, title, cycleStart, cycleEnd, opened,
+                                //   watched, canRetry, wordsInFilm, words, reviewStatus, reviewAccuracy }
+  "freePractice": ["READING", "LISTENING"] }
+```
+
+**Duties are started as always,** with `POST /sessions/{skill}/start`, and nothing is
+reported back: the mission reads the result the lesson saved.
+
+**Reinforcement** uses one set of words whichever mode is chosen, and asking again
+resumes. The round is answered and completed through `/weekly-review/{id}/…`; the passage
+is a practice session, whose `targetWords` are empty. `409 EXERCISE_OPEN` while an official
+exercise at that skill is unfinished, `409 NO_REINFORCEMENT_TODAY`, `409 MODE_UNAVAILABLE`.
+
+**The film** is made behind the request: read the mission again until `READY`.
+`409 FILM_NOT_READY`, `409 FILM_NOT_WATCHED` (the questions, before the end), `409 NO_FILM_TODAY`.
+Each line carries its voice as base64 MP3, or `null` when no voice could say it.
+
+None of this changes a word's state, a skill's status or schedule, a level or an exposure.
+
 ## Words
 
 > **`Accept-Language`** — every request may carry it (`ar`, `en`; default `ar`).
@@ -810,7 +862,11 @@ substantial enough to judge (ADR-016).
 { "id":"wr_1", "periodStart":"2026-08-05T00:00:00Z", "totalWords": 23,
   "wordsWaitingAfterThis": 13,     // ripe words behind the cap of fifty
   "isPractice": false,
-  "queue":[ {"id":"ri1","wordId":"w_1","prompt":"operating system",
+  "purpose": "WEEKLY",             // | PRACTICE | REINFORCEMENT | FILM (ADR-145)
+  "answered": 0,                   // above zero only when a mission's round is resumed
+  // kind: MEANING | CONTEXT | GAP | STORY. Only the film's questions use the last
+  // three. `context` is the line asked about; `wordId` is null for STORY.
+  "queue":[ {"id":"ri1","wordId":"w_1","kind":"MEANING","context":null,"prompt":"operating system",
              "options":["نظام تشغيل","كرة","قاعدة بيانات","متصفح"]} ] }
 
 // ReviewAnswerResult — a wrong answer returns the item to the END of the queue
@@ -1132,6 +1188,9 @@ verdict and outcome) — `admin-insight-v2`.
 |---|---|---|
 | GET | `/admin/intel/definitions` | the dictionary: `{metrics:[MeasureDef], events:[{name, source, where, meaning}], brief:[{requested, status, where, note}], thresholds}` |
 | GET | `/admin/intel/notifications` | global filters → `{period, kpis, journey, byKind, byHour, trend, users, notes}` |
+| GET | `/admin/intel/missions` | global filters → `{period, kpis, byType, modes, trend, hardest, films}` (ADR-145) |
+| GET | `/admin/intel/missions/settings` | `{settings, defaults, updatedAt, canEdit}` |
+| PUT | `/admin/intel/missions/settings` | the whole `settings` object → as above. Owner only, audited. 400 names the fields out of range |
 | GET | `/admin/intel/users/{id}/days/{yyyy-MM-dd}` | one reporting day: `{date, phoneReported, summary, skills, wordsAdded, events:[TimelineEvent]}` (audited as `user.viewed`) |
 | GET | `/admin/intel/decisions?status=&area=&q=` | `{items:[DecisionRow], counts:{proposed, active, due, closed}}`. Reading it first measures any decision whose review date has passed; `reviewState` ∈ `scheduled, unscheduled, due, measured, done` |
 | GET | `/admin/intel/decisions/{id}` | `{decision, inquiry, changes, evaluation, evaluationNote, review, reviewedAt, history}` — evaluation is live until closed, then the snapshot taken at closing; `review` is the measurement taken automatically once `reviewOn` has passed |

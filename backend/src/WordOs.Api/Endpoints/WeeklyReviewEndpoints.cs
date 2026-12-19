@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using WordOs.Api.Admin;
+using WordOs.Api.Missions;
 using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Review;
@@ -109,7 +110,8 @@ public static class WeeklyReviewEndpoints
         // An unfinished review is replaced rather than resumed — a half-answered
         // review carries a stale queue and would distort the score.
         var stale = await db.WeeklyReviews
-            .Where(r => r.UserId == userId && !r.IsComplete)
+            // A daily mission's round is not this feature's to replace (ADR-145).
+            .Where(r => r.UserId == userId && !r.IsComplete && r.DailyMissionId == null)
             .ToListAsync(ct);
         await EndReplacedAsync(db, stale, now, intel, ct);
         db.WeeklyReviews.RemoveRange(stale);
@@ -119,12 +121,7 @@ public static class WeeklyReviewEndpoints
         var meanings = words.Select(w => w.Meaning).ToList();
 
         foreach (var word in Shuffled(words, random))
-        {
-            review.AddItem(WeeklyReviewItem.Create(
-                word.Id, word.Text,
-                BuildOptions(word.Meaning, meanings, random),
-                word.Meaning));
-        }
+            review.AddItem(MeaningQuestion(word, meanings, random));
 
         db.WeeklyReviews.Add(review);
         await db.SaveChangesAsync(ct);
@@ -135,15 +132,7 @@ public static class WeeklyReviewEndpoints
         var remainingAfter =
             WeeklyReviewPolicy.Ripe(owned, now, config).Count - words.Count;
 
-        return Results.Ok(new
-        {
-            id = review.Id,
-            periodStart = review.PeriodStart,
-            totalWords = review.TotalWords,
-            wordsWaitingAfterThis = remainingAfter,
-            isPractice = false,
-            queue = review.Queue.Select(ToItem).ToList(),
-        });
+        return Results.Ok(ToStartResponse(review, remainingAfter));
     }
 
     /// <summary>
@@ -176,7 +165,7 @@ public static class WeeklyReviewEndpoints
         // Only an unfinished practice is replaced. An unfinished *review* is
         // left alone: starting a practice must never throw away the real one.
         var stale = await db.WeeklyReviews
-            .Where(r => r.UserId == userId && !r.IsComplete && r.IsPractice)
+            .Where(r => r.UserId == userId && !r.IsComplete && r.Purpose == ReviewPurpose.Practice)
             .ToListAsync(ct);
         var now = clock.GetUtcNow();
         await EndReplacedAsync(db, stale, now, intel, ct);
@@ -187,25 +176,12 @@ public static class WeeklyReviewEndpoints
         var meanings = words.Select(w => w.Meaning).ToList();
 
         foreach (var word in Shuffled(words, random))
-        {
-            practice.AddItem(WeeklyReviewItem.Create(
-                word.Id, word.Text,
-                BuildOptions(word.Meaning, meanings, random),
-                word.Meaning));
-        }
+            practice.AddItem(MeaningQuestion(word, meanings, random));
 
         db.WeeklyReviews.Add(practice);
         await db.SaveChangesAsync(ct);
 
-        return Results.Ok(new
-        {
-            id = practice.Id,
-            periodStart = practice.PeriodStart,
-            totalWords = practice.TotalWords,
-            wordsWaitingAfterThis = 0,
-            isPractice = true,
-            queue = practice.Queue.Select(ToItem).ToList(),
-        });
+        return Results.Ok(ToStartResponse(practice));
     }
 
     /// <summary>
@@ -244,6 +220,7 @@ public static class WeeklyReviewEndpoints
         ClaimsPrincipal principal,
         WordOsDbContext db,
         WordOsConfiguration config,
+        DailyMissionService missions,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -275,6 +252,11 @@ public static class WeeklyReviewEndpoints
 
         var now = clock.GetUtcNow();
 
+        // An answer in a mission's round also moves that mission.
+        await using var mission = review.DailyMissionId is null
+            ? null
+            : await missions.LockAsync(review.UserId, ct);
+
         // Compared against what the server issued — never against a correct
         // answer supplied by the client.
         var isCorrect = string.Equals(
@@ -289,14 +271,20 @@ public static class WeeklyReviewEndpoints
         //
         // Named by question and attempt, so a submission that arrives twice is
         // stored once — the second copy is refused whole, below (ADR-143).
-        ServerEvents.Add(db, review.UserId, AnalyticsEventNames.ReviewAnswered, now,
-            sessionId: review.Id, wordId: item.WordId, attempt: item.Attempts,
-            passed: isCorrect, durationMs: request.ElapsedMs,
-            props: new { practice = review.IsPractice, requeued },
-            eventId: AnalyticsEventId.From(AnalyticsEventNames.ReviewAnswered, review.Id, item.Id, item.Attempts));
+        //
+        // A mission's round is recorded by the mission instead, under its own
+        // names: it is not a weekly review and no figure may mistake it for one.
+        if (review.DailyMissionId is null)
+            ServerEvents.Add(db, review.UserId, AnalyticsEventNames.ReviewAnswered, now,
+                sessionId: review.Id, wordId: item.WordId, attempt: item.Attempts,
+                passed: isCorrect, durationMs: request.ElapsedMs,
+                props: new { practice = review.IsPractice, requeued },
+                eventId: AnalyticsEventId.From(AnalyticsEventNames.ReviewAnswered, review.Id, item.Id, item.Attempts));
+        else
+            await missions.RecordAnswerAsync(review, item, request.Answer, isCorrect, request.ElapsedMs, ct);
 
         if (review.Items.Sum(i => i.Attempts) == 1)
-            ServerEvents.LearningStarted(db, review.UserId, review.Id, null, "review", review.IsPractice, now);
+            ServerEvents.LearningStarted(db, review.UserId, review.Id, null, KindOf(review), review.IsPractice, now);
 
         // Being reviewed is exposure. Rule R8: a priority signal, never a limit
         // and never a delete trigger.
@@ -352,6 +340,7 @@ public static class WeeklyReviewEndpoints
         ClaimsPrincipal principal,
         WordOsDbContext db,
         IOptions<AdminIntelOptions> intel,
+        DailyMissionService missions,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -369,11 +358,16 @@ public static class WeeklyReviewEndpoints
         if (review is null)
             return Problems.NotFound("REVIEW_NOT_FOUND", "Review not found.");
 
+        await using var mission = review.DailyMissionId is null
+            ? null
+            : await missions.LockAsync(review.UserId, ct);
+
         if (!review.IsComplete)
         {
             var now = clock.GetUtcNow();
             review.Complete(now);
-            await ServerEvents.LearningEndedAsync(db, userId.Value, review.Id, null, "review",
+            if (review.DailyMissionId is not null) await missions.RecordReviewCompletedAsync(review, ct);
+            await ServerEvents.LearningEndedAsync(db, userId.Value, review.Id, null, KindOf(review),
                 review.IsPractice, "completed", review.StartedAt, now,
                 TimeSpan.FromMinutes(intel.Value.SessionTimeoutMinutes), ct);
             // A practice is not this week's review: logging it as one would
@@ -416,15 +410,45 @@ public static class WeeklyReviewEndpoints
         }
     }
 
+    /// <summary>What a learning session over this round is called in the event log.</summary>
+    private static string KindOf(WeeklyReview review) => review.Purpose switch
+    {
+        ReviewPurpose.Reinforcement => "reinforcement",
+        ReviewPurpose.Film => "film_review",
+        _ => "review",
+    };
+
+    /// <summary>A round as the app plays it — one shape, whatever started it.</summary>
+    internal static object ToStartResponse(WeeklyReview review, int wordsWaitingAfterThis = 0) => new
+    {
+        id = review.Id,
+        periodStart = review.PeriodStart,
+        totalWords = review.TotalWords,
+        // Only a mission's round is ever handed back half done.
+        answered = review.ClearedCount,
+        wordsWaitingAfterThis,
+        isPractice = review.IsPractice,
+        purpose = review.Purpose.ToWire(),
+        queue = review.Queue.Select(ToItem).ToList(),
+    };
+
+    /// <summary>"What does this word mean?", with four meanings to choose from.</summary>
+    internal static WeeklyReviewItem MeaningQuestion(
+        Word word, IReadOnlyList<string> meanings, Random random) =>
+        WeeklyReviewItem.Create(
+            word.Id, word.Text, BuildOptions(word.Meaning, meanings, random), word.Meaning);
+
     private static object ToItem(WeeklyReviewItem item) => new
     {
         id = item.Id,
         wordId = item.WordId,
+        kind = item.Kind.ToWire(),
+        context = item.Context,
         prompt = item.Prompt,
         options = JsonSerializer.Deserialize<List<string>>(item.OptionsJson),
     };
 
-    private static List<string> BuildOptions(
+    internal static List<string> BuildOptions(
         string correct,
         IReadOnlyList<string> pool,
         Random random)
@@ -453,7 +477,7 @@ public static class WeeklyReviewEndpoints
         "مكتبة عامة", "مطار دولي", "وجبة خفيفة", "ملعب رياضي",
     ];
 
-    private static List<T> Shuffled<T>(IEnumerable<T> source, Random random)
+    internal static List<T> Shuffled<T>(IEnumerable<T> source, Random random)
     {
         var list = source.ToList();
         for (var i = list.Count - 1; i > 0; i--)

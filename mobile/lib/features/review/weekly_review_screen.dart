@@ -16,10 +16,15 @@ import '../../core/widgets/app_widgets.dart';
 ///
 /// With [practice], the same loop over the last finished review's words,
 /// recorded as nothing (ADR-120).
-class WeeklyReviewScreen extends ConsumerStatefulWidget {
-  const WeeklyReviewScreen({super.key, this.practice = false});
+///
+/// Or a daily mission's round: the words that were hard, or the questions after
+/// the week's film ([ReviewRound], ADR-145). The loop is the same one.
+enum ReviewRound { weekly, practice, reinforcement, film }
 
-  final bool practice;
+class WeeklyReviewScreen extends ConsumerStatefulWidget {
+  const WeeklyReviewScreen({super.key, this.round = ReviewRound.weekly});
+
+  final ReviewRound round;
 
   @override
   ConsumerState<WeeklyReviewScreen> createState() => _WeeklyReviewScreenState();
@@ -53,9 +58,14 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
     });
     try {
       final api = ref.read(wordOsApiProvider);
-      final session = widget.practice
-          ? await api.startWeeklyReviewPractice()
-          : await api.startWeeklyReview();
+      final session = switch (widget.round) {
+        ReviewRound.weekly => await api.startWeeklyReview(),
+        ReviewRound.practice => await api.startWeeklyReviewPractice(),
+        ReviewRound.reinforcement =>
+          (await api.startReinforcement(ReinforcementMode.multipleChoice))
+              .review!,
+        ReviewRound.film => await api.startFilmReview(),
+      };
       if (!mounted) return;
       setState(() {
         _session = session;
@@ -146,8 +156,17 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
   }
 
   /// What this round does and does not count for.
-  String _note(AppStrings s) =>
-      widget.practice ? s.practiceDoesNotCount : s.reviewDoesNotChange;
+  String _note(AppStrings s) => switch (widget.round) {
+        ReviewRound.weekly => s.reviewDoesNotChange,
+        ReviewRound.practice => s.practiceDoesNotCount,
+        ReviewRound.reinforcement || ReviewRound.film => s.reinforcementNote,
+      };
+
+  bool get _fromMission =>
+      widget.round == ReviewRound.reinforcement ||
+      widget.round == ReviewRound.film;
+
+  String _back(AppStrings s) => _fromMission ? s.backToMission : s.backToHub;
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +175,13 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.practice ? s.practiceTitle : s.weeklyReview),
+        title: Text(switch (widget.round) {
+          ReviewRound.weekly => s.weeklyReview,
+          ReviewRound.practice => s.practiceTitle,
+          ReviewRound.reinforcement =>
+            s.reinforcementTitle(ReinforcementMode.multipleChoice),
+          ReviewRound.film => s.weeklyFilmQuestions,
+        }),
       ),
       body: SafeArea(child: _body(s, color)),
     );
@@ -174,7 +199,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
         message: _note(s),
         action: OutlinedButton(
           onPressed: () => Navigator.of(context).maybePop(),
-          child: Text(s.backToHub),
+          child: Text(_back(s)),
         ),
       );
     }
@@ -230,26 +255,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
                     horizontal: AppSpacing.md,
                     vertical: AppSpacing.xl,
                   ),
-                  child: Center(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            item.prompt,
-                            textAlign: TextAlign.center,
-                            style: context.text.headlineSmall,
-                          ),
-                        ),
-                        // Hearing the word is part of recalling it (§13).
-                        WordSpeakerButtons(
-                          id: 'review:${item.id}',
-                          text: item.prompt,
-                          size: 22,
-                        ),
-                      ],
-                    ),
-                  ),
+                  child: _question(s, item),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 for (final option in item.options)
@@ -286,6 +292,66 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
               child: Text(s.finish),
             ),
           ),
+      ],
+    );
+  }
+
+  /// The question itself. A word is shown large with its voice; a line or a
+  /// question about the story is a sentence, and reads as one.
+  Widget _question(AppStrings s, ReviewItem item) {
+    final isWord = item.kind == ReviewQuestionKind.meaning ||
+        item.kind == ReviewQuestionKind.context;
+    final context_ = item.context;
+
+    return Column(
+      children: [
+        // The weekly review asks one thing only, and has never needed to say
+        // which. After the film there are four.
+        if (widget.round == ReviewRound.film) ...[
+          Text(
+            s.reviewQuestion(item.kind),
+            textAlign: TextAlign.center,
+            style: context.text.labelLarge
+                ?.copyWith(color: context.palette.review),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        if (isWord)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  item.prompt,
+                  textAlign: TextAlign.center,
+                  style: context.text.headlineSmall,
+                ),
+              ),
+              // Hearing the word is part of recalling it (§13).
+              WordSpeakerButtons(
+                id: 'review:${item.id}',
+                text: item.prompt,
+                size: 22,
+              ),
+            ],
+          )
+        else
+          EnglishText(
+            item.prompt,
+            textAlign: TextAlign.center,
+            style: context.text.titleLarge,
+          ),
+        if (context_ != null && context_.isNotEmpty) ...[
+          const SizedBox(height: AppSpacing.sm),
+          EnglishText(
+            '“$context_”',
+            textAlign: TextAlign.center,
+            style: context.text.bodyLarge?.copyWith(
+              color: context.colors.onSurface.withValues(alpha: 0.75),
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -355,7 +421,7 @@ class _WeeklyReviewScreenState extends ConsumerState<WeeklyReviewScreen> {
           padding: const EdgeInsets.all(AppSpacing.md),
           child: FilledButton(
             onPressed: () => Navigator.of(context).maybePop(),
-            child: Text(s.backToHub),
+            child: Text(_back(s)),
           ),
         ),
       ],

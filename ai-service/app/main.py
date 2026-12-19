@@ -32,7 +32,7 @@ from .gemini import GeminiClient, GeminiError
 from .groq_chat import GroqChatClient, GroqSettings
 from .speech import SpeechSettings, Transcriber, TranscriptionError
 from .tts import SynthesisError, Synthesizer, TtsSettings, encode_audio
-from . import agent_prompts, insight_prompts, prompts
+from . import agent_prompts, film_prompts, insight_prompts, prompts
 
 logging.basicConfig(
     level=logging.INFO,
@@ -127,7 +127,9 @@ class ContentRequest(BaseModel):
     # list here so an oversized request cannot inflate the prompt.
     # Either a bare word or one carrying the form the learner knows it in —
     # `gone` the participle should come back as `gone` (ADR-047).
-    reuse_words: list[str | TargetWord] = Field(default_factory=list, max_length=10)
+    # Three Active words on an ordinary day; a reinforcement mission asks for
+    # its whole selection, which the admin may set as high as twenty (ADR-145).
+    reuse_words: list[str | TargetWord] = Field(default_factory=list, max_length=20)
     # Which register the answer options are written in — the caller's decision,
     # taken from the learner's band (ADR-088). Bounded and validated downstream:
     # anything this service does not recognise falls back to Arabic, which is
@@ -418,6 +420,10 @@ def health() -> dict:
 
 class SynthesisRequest(BaseModel):
     text: str
+    # An Edge voice for this utterance (the weekly film's characters). Only a
+    # voice on FILM_VOICES is accepted, so a caller cannot point Edge at
+    # anything the owner did not choose.
+    voice: str | None = None
 
 
 class TimedWordOut(BaseModel):
@@ -477,7 +483,10 @@ def synthesize(request: SynthesisRequest) -> SynthesisResponse:
         )
     started = time.perf_counter()
     try:
-        result = SYNTHESIZER.synthesize(request.text)
+        voice = (request.voice or "").strip() or None
+        if voice is not None and voice not in FILM_VOICES:
+            voice = None
+        result = SYNTHESIZER.synthesize(request.text, voice)
     except SynthesisError as exc:
         log.warning("synthesize failed: %s", exc)
         raise _upstream("The voice is unavailable") from exc
@@ -500,6 +509,110 @@ def synthesize(request: SynthesisRequest) -> SynthesisResponse:
         timing=result.timing,
         model=result.model,
     )
+
+
+# ── Weekly film (ADR-146) ────────────────────────────────────────────────────
+#
+# The screenplay is the only model call a film costs: the pictures are the
+# app's own drawings and the voices are Edge's, which needs no key. It is
+# written on Groq's free tier first and on Gemini only when Groq cannot, the
+# same order WordOS AI uses (ADR-134) — the owner asked for the cheapest path.
+
+FILM_PROVIDER = os.environ.get("FILM_PROVIDER", "groq").strip().lower()
+FILM_CLIENT = CLIENT if FILM_PROVIDER == "gemini" else AGENT_CLIENT
+FILM_FALLBACK = os.environ.get("FILM_FALLBACK", "gemini").strip().lower() == "gemini"
+
+# The Edge voices a film may ask for, by name. Anything else is ignored and
+# spoken in the app's own voice.
+FILM_VOICES = frozenset(
+    v.strip() for v in os.environ.get(
+        "FILM_VOICES",
+        "en-US-AndrewNeural,en-US-AndrewMultilingualNeural,en-US-AvaMultilingualNeural,"
+        "en-US-AnaNeural,en-GB-MaisieNeural,en-US-BrianMultilingualNeural,"
+        "en-US-GuyNeural,en-US-EmmaMultilingualNeural,en-GB-RyanNeural,"
+        "en-US-JennyNeural,en-US-RogerNeural,en-GB-SoniaNeural,en-US-AriaNeural",
+    ).split(",") if v.strip()
+)
+
+
+class FilmWordIn(BaseModel):
+    text: str
+    meaning: str = ""
+    part_of_speech: str = ""
+    definition: str = ""
+
+
+class FilmScriptRequest(BaseModel):
+    words: list[FilmWordIn]
+    level: str = "B1"
+    target_lines: int = 22
+    max_words_per_line: int = 18
+    min_coverage: float = 0.7
+    max_cast: int = 3
+    max_scenes: int = 3
+    story_questions: int = 0
+    places: list[str]
+    roles: list[str]
+    moods: list[str]
+    actions: list[str]
+
+
+class FilmScriptResponse(BaseModel):
+    screenplay: dict
+    prompt_version: str
+    model: str
+    tokens: int
+    fallback: str | None = None
+
+
+@app.post(
+    "/ai/film/script",
+    response_model=FilmScriptResponse,
+    dependencies=[Depends(require_service_token)],
+)
+def film_script(request: FilmScriptRequest) -> FilmScriptResponse:
+    """Writes the weekly film's screenplay as catalogue symbols plus dialogue.
+
+    Returned as the model wrote it: checking it against the catalogue and the
+    learner's words is the backend's job, because the backend decides (R2).
+    """
+    if not request.words or not request.places or not request.roles:
+        raise HTTPException(status_code=422, detail={
+            "code": "FILM_EMPTY", "message": "A film needs words, places and roles."})
+
+    prompt = film_prompts.film_prompt(
+        words=[w.model_dump() for w in request.words][:40],
+        level=request.level,
+        target_lines=max(6, min(request.target_lines, 40)),
+        max_words_per_line=request.max_words_per_line,
+        min_coverage=request.min_coverage,
+        max_cast=max(2, min(request.max_cast, 4)),
+        max_scenes=max(2, min(request.max_scenes, 5)),
+        roles=request.roles,
+        places=request.places,
+        moods=request.moods,
+        actions=request.actions,
+        story_questions=max(0, min(request.story_questions, 5)),
+    )
+    schema = film_prompts.film_schema(request.places, request.roles,
+                                      request.moods, request.actions)
+    model = getattr(FILM_CLIENT, "model", SETTINGS.gemini_model)
+    fallback = None
+    try:
+        payload, tokens = _generate_json(prompt, schema, temperature=0.9,
+                                         system=film_prompts.SYSTEM, client=FILM_CLIENT)
+    except HTTPException as exc:
+        if FILM_CLIENT is CLIENT or not FILM_FALLBACK or exc.status_code not in (429, 502):
+            raise
+        fallback = "quota" if exc.status_code == 429 else "unavailable"
+        log.warning("film: Groq %s, the screenplay goes to Gemini", fallback)
+        payload, tokens = _generate_json(prompt, schema, temperature=0.9,
+                                         system=film_prompts.SYSTEM, client=CLIENT)
+        model = SETTINGS.gemini_model
+    log.info("film script words=%d tokens=%d model=%s", len(request.words), tokens, model)
+    return FilmScriptResponse(screenplay=payload if isinstance(payload, dict) else {},
+                              prompt_version=film_prompts.FILM_PROMPT_VERSION,
+                              model=model, tokens=tokens, fallback=fallback)
 
 
 class TranscriptionResponse(BaseModel):

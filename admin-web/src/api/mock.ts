@@ -2,7 +2,7 @@ import type { AdminApi, FunnelQuery } from './client'
 import type {
   AiConversation, AiMessage, AttentionGroups, Behavior, ChangeDetail, ChangeInput, DayDetail, ChangeRow, CohortSide, DecisionDetail, DecisionInput,
   DecisionRow, Definitions, Evaluation, FeedbackItem, FeedbackPage, Filters, FrictionDetail, FunnelReport, FunnelResult, StopReason,
-  FrictionItem, InquirySummary, Investigation, Kpi, Learning, MeasureDef, Meta, NotificationsPage, Overview, Retention, Session,
+  FrictionItem, InquirySummary, Investigation, Kpi, Learning, MeasureDef, Meta, MissionSettings, MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session,
   Skill, SkillDetail, SkillSummary, TimelineEvent, User360, UserRow,
 } from './types'
 
@@ -13,6 +13,16 @@ import type {
  * tomorrow. Shapes are the real contract's; the numbers are invented and the
  * page says so in its banner. Never imported by anything except `api/index.ts`.
  */
+
+const MISSION_SETTINGS: MissionSettings = {
+  enabled: true, restDayEnabled: true, restDay: 'FRIDAY', weekStartsOn: 'SATURDAY', capDutiesAtDailyTarget: true,
+  reinforcementEnabled: true, modes: ['MULTIPLE_CHOICE', 'READING', 'LISTENING'], reinforcementWords: 10,
+  minAttemptHistory: 2, minIncorrectAttempts: 4, lowAccuracy: 0.6, minRecentMistakes: 2, recentDays: 14,
+  reviewCooldownDays: 7, preventRepeats: true,
+  weights: { incorrectAttempts: 35, firstAttemptAccuracy: 20, overallAccuracy: 15, recentMistakes: 15, retries: 5, previousReview: 5, timeSinceRecall: 5 },
+  filmEnabled: true, filmAutoGenerate: true, filmMinWords: 1, filmMaxWords: 20, filmTargetLines: 22, filmStoryQuestions: 3,
+  filmAudioRetentionDays: 7, filmMaxAttempts: 3,
+}
 
 const SKILLS: Skill[] = ['READING', 'LISTENING', 'SPEAKING', 'WRITING', 'SPELLING']
 const NAMES = ['أحمد سالم', 'سارة علي', 'محمد حسن', 'نورة خالد', 'يوسف عمر', 'ريم فهد', 'خالد ناصر', 'هند سعيد',
@@ -482,6 +492,40 @@ export class MockAdminApi implements AdminApi {
     return wait({ metrics: MOCK_METRICS, events: [{ name: 'skill_attempt_submitted', source: 'server' as const, where: 'analytics_events', meaning: 'كل محاولة إجابة' }],
       brief: [{ requested: 'notification_sent', status: 'partial' as const, where: 'reminders_planned', note: 'المخطط لا المرسل' }], thresholds: { minimumSample: 3 } })
   }
+  missions(f: Filters): Promise<MissionsPage> {
+    const days = Array.from({ length: 30 }, (_, i) => i)
+    const kpi = (key: string, label: string, value: number | null, previous: number | null, format: Kpi['format']): Kpi => ({ key, label, value, previous, format, hint: null })
+    return wait({
+      period: period(f),
+      kpis: [
+        kpi('missions_generated', 'مهام أُنشئت', 412, 377, 'int'), kpi('mission_completion_rate', 'إكمال المهمة اليومية', 0.58, 0.51, 'pct'),
+        kpi('mission_items_completed', 'متوسط الأنشطة المكتملة', 7.4, 6.8, 'num'), kpi('mission_duration_ms', 'مدة المهمة (وسيط)', 1_140_000, 1_260_000, 'ms'),
+        kpi('mission_return_rate', 'العودة لمهمة اليوم التالي', 0.47, 0.44, 'pct'), kpi('core_duties_completion', 'إكمال واجبات المهارات', 0.66, 0.61, 'pct'),
+        kpi('supplemental_completion', 'إكمال مراجعة التدعيم', 0.79, 0.74, 'pct'), kpi('supplemental_accuracy', 'دقة مراجعة التدعيم', 0.54, 0.5, 'pct'),
+        kpi('supplemental_accuracy_active', 'دقة التدعيم: كلمات Active', 0.61, 0.6, 'pct'), kpi('supplemental_accuracy_learning', 'دقة التدعيم: كلمات قيد التعلم', 0.49, 0.45, 'pct'),
+        kpi('difficult_words_improved', 'تحسن الكلمات الصعبة', 0.68, null, 'pct'), kpi('difficult_words_reinforced', 'كلمات صعبة دُعّمت', 133, 98, 'int'),
+        kpi('repeats_avoided', 'تجنب التكرار', 1, 1, 'pct'), kpi('film_engagement', 'مشاهدة فيلم الأسبوع', 0.71, 0.64, 'pct'),
+        kpi('film_review_completion', 'إكمال أسئلة الفيلم', 0.82, 0.77, 'pct'),
+      ],
+      byType: [
+        { type: 'CORE_SKILL_DUTIES', label: 'واجبات المهارات', generated: 288, started: 231, completed: 160, completionRate: 0.56 },
+        { type: 'SUPPLEMENTAL_VOCABULARY_REVIEW', label: 'تدعيم الكلمات الصعبة', generated: 72, started: 49, completed: 41, completionRate: 0.57 },
+        { type: 'WEEKLY_FILM', label: 'فيلم الأسبوع', generated: 52, started: 40, completed: 33, completionRate: 0.63 },
+      ],
+      modes: [{ mode: 'MULTIPLE_CHOICE', count: 27 }, { mode: 'READING', count: 14 }, { mode: 'LISTENING', count: 8 }],
+      trend: days.map((i) => ({ date: iso(29 - i), generated: 11 + (i * 7) % 6, started: 8 + (i * 5) % 5, completed: 5 + (i * 3) % 5 })),
+      hardest: WORDS.slice(0, 8).map(([text, meaning], i) => ({ text, meaning, times: 14 - i, learners: 9 - i, wrong: 10 - i })),
+      films: { made: 52, failed: 1, wordsUsed: 0.83, tokens: 158_000, models: [{ model: 'openai/gpt-oss-120b', count: 49 }, { model: 'gemini-3.1-flash-lite', count: 3 }] },
+    })
+  }
+
+  private missionSettingsView: MissionSettingsView = { settings: MISSION_SETTINGS, defaults: MISSION_SETTINGS, updatedAt: null, canEdit: true }
+  missionSettings(): Promise<MissionSettingsView> { return wait(this.missionSettingsView) }
+  saveMissionSettings(settings: MissionSettings): Promise<MissionSettingsView> {
+    this.missionSettingsView = { ...this.missionSettingsView, settings, updatedAt: new Date().toISOString() }
+    return wait(this.missionSettingsView)
+  }
+
   notifications(): Promise<NotificationsPage> {
     const r = rng(9)
     return wait({

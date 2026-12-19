@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Levels;
+using WordOs.Domain.Missions;
 using WordOs.Domain.Review;
 using WordOs.Domain.Sessions;
 using WordOs.Domain.Users;
@@ -125,6 +126,18 @@ public sealed class IntelDataset
     public required IReadOnlyList<AnalyticsEvent> Events { get; init; }
     public required IReadOnlyList<FeedbackMessage> Feedback { get; init; }
 
+    /// <summary>Daily missions, their words, and what was reinforced (ADR-145).</summary>
+    public IReadOnlyList<DailyMission> Missions { get; init; } = [];
+    public IReadOnlyList<SupplementalReviewSession> Rounds { get; init; } = [];
+    public IReadOnlyList<SupplementalReviewItem> RoundAnswers { get; init; } = [];
+    public IReadOnlyList<WordReinforcement> Reinforcements { get; init; } = [];
+    public IReadOnlyList<FilmRow> Films { get; init; } = [];
+
+    /// <summary>A weekly film without its screenplay or its voices.</summary>
+    public sealed record FilmRow(
+        Guid Id, Guid UserId, FilmStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? OpenedAt,
+        DateTimeOffset? WatchedAt, int Words, int Used, int Tokens, string Model);
+
     public static async Task<IntelDataset> LoadAsync(
         WordOsDbContext db,
         WordOsConfiguration config,
@@ -177,8 +190,31 @@ public sealed class IntelDataset
         var feedback = await db.FeedbackMessages.AsNoTracking()
             .Where(f => ids.Contains(f.UserId)).ToListAsync(ct);
 
+        var missions = await db.DailyMissions.AsNoTracking()
+            .Where(m => ids.Contains(m.UserId)).Include(m => m.Items).AsSplitQuery().ToListAsync(ct);
+        var rounds = await db.SupplementalReviewSessions.AsNoTracking()
+            .Where(r => ids.Contains(r.UserId)).ToListAsync(ct);
+        var roundIds = rounds.Select(r => r.Id).ToHashSet();
+        var answers = await db.SupplementalReviewItems.AsNoTracking()
+            .Where(i => roundIds.Contains(i.ReviewSessionId)).ToListAsync(ct);
+        var reinforcements = await db.WordReinforcements.AsNoTracking()
+            .Where(h => ids.Contains(h.UserId)).ToListAsync(ct);
+        // Never the voices: they are the one large thing in the database.
+        var films = (await db.WeeklyFilms.AsNoTracking().Where(f => ids.Contains(f.UserId))
+                .Select(f => new
+                {
+                    f.Id, f.UserId, f.Status, f.CreatedAt, f.OpenedAt, f.WatchedAt, f.WordIds, f.UsedWordIds, f.AiTokens, f.AiModel,
+                }).ToListAsync(ct))
+            .Select(f => new FilmRow(f.Id, f.UserId, f.Status, f.CreatedAt, f.OpenedAt, f.WatchedAt,
+                f.WordIds.Count, f.UsedWordIds.Count, f.AiTokens, f.AiModel)).ToList();
+
         return new IntelDataset
         {
+            Missions = missions,
+            Rounds = rounds,
+            RoundAnswers = answers,
+            Reinforcements = reinforcements,
+            Films = films,
             Now = now,
             Config = config,
             Options = options,
@@ -220,6 +256,14 @@ public sealed class IntelDataset
     public IReadOnlyList<SkillSession> SessionsOf(Guid userId) =>
         (_sessionsByUser ??= Sessions.GroupBy(s => s.UserId).ToDictionary(g => g.Key, g => g.ToList()))
         .GetValueOrDefault(userId) ?? [];
+
+    private Dictionary<Guid, DailyMission>? _missionById;
+    public DailyMission? MissionById(Guid id) =>
+        (_missionById ??= Missions.ToDictionary(m => m.Id)).GetValueOrDefault(id);
+
+    private ILookup<Guid, WordReinforcement>? _reinforcementsByUser;
+    public IEnumerable<WordReinforcement> ReinforcementsOf(Guid userId) =>
+        (_reinforcementsByUser ??= Reinforcements.ToLookup(h => h.UserId))[userId];
 
     private Dictionary<Guid, List<WeeklyReview>>? _reviewsByUser;
     public IReadOnlyList<WeeklyReview> ReviewsOf(Guid userId) =>

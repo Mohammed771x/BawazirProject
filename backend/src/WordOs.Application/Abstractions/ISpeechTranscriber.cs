@@ -41,6 +41,13 @@ public interface ISpeechSynthesizer
 {
     /// <exception cref="SpeechUnavailableException">No voice could speak it.</exception>
     Task<SynthesizedSpeech> SynthesizeAsync(string text, CancellationToken ct = default);
+
+    /// <summary>
+    /// In a named voice — the weekly film gives each character its own (ADR-146).
+    /// A synthesizer that has only one voice says it in that one.
+    /// </summary>
+    Task<SynthesizedSpeech> SynthesizeAsync(string text, string? voice, CancellationToken ct = default) =>
+        SynthesizeAsync(text, ct);
 }
 
 /// <param name="Audio">Base64, passed through untouched.</param>

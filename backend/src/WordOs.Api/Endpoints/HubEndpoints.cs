@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using WordOs.Domain.Common;
 using WordOs.Domain.Review;
+using WordOs.Domain.Words;
 using WordOs.Infrastructure.Persistence;
 
 namespace WordOs.Api.Endpoints;
@@ -100,17 +101,8 @@ public static class HubEndpoints
                 .OrderBy(at => at)
                 .FirstOrDefault();
 
-            var target = levels.TryGetValue(skill, out var level)
-                ? level.DailyTargetWords
-                : config.DefaultDailyTarget;
-
-            // The same cap the session applies (ADR-126), from the same level:
-            // the skill's own, or Reading's for Spelling, which has none.
-            var contentLevel = level?.UserSelectedLevel
-                               ?? (levels.TryGetValue(SkillType.Reading, out var reading)
-                                   ? reading.UserSelectedLevel : null)
-                               ?? CefrLevel.B1;
-            target = config.SessionWordCap(contentLevel, target);
+            // The same cap the session applies (ADR-126).
+            var target = SkillDuties.SittingSize(levels, skill, config);
 
             var active = openSessions.FirstOrDefault(s => s.Skill == skill)?.Id;
 

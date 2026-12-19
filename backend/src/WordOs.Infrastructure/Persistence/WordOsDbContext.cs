@@ -3,6 +3,7 @@ using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Levels;
 using WordOs.Domain.Lexicon;
+using WordOs.Domain.Missions;
 using WordOs.Domain.Placement;
 using WordOs.Domain.Review;
 using WordOs.Domain.Sessions;
@@ -119,6 +120,22 @@ public class WordOsDbContext(
     public DbSet<WeeklyReview> WeeklyReviews => Set<WeeklyReview>();
 
     public DbSet<WeeklyReviewItem> WeeklyReviewItems => Set<WeeklyReviewItem>();
+
+    // ── The Daily Mission (ADR-145, ADR-146) ────────────────────────────────
+    public DbSet<DailyMission> DailyMissions => Set<DailyMission>();
+
+    public DbSet<DailyMissionItem> DailyMissionItems => Set<DailyMissionItem>();
+
+    public DbSet<SupplementalReviewSession> SupplementalReviewSessions => Set<SupplementalReviewSession>();
+
+    public DbSet<SupplementalReviewItem> SupplementalReviewItems => Set<SupplementalReviewItem>();
+
+    public DbSet<WordReinforcement> WordReinforcements => Set<WordReinforcement>();
+
+    public DbSet<WeeklyFilm> WeeklyFilms => Set<WeeklyFilm>();
+
+    /// <summary>Settings the Owner edits in the admin site, over the deployed ones.</summary>
+    public DbSet<ProductSetting> ProductSettings => Set<ProductSetting>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -616,6 +633,10 @@ public class WordOsDbContext(
             e.Navigation(x => x.Items)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
 
+            e.HasIndex(x => x.DailyMissionId);
+            e.HasOne<DailyMission>().WithMany()
+                .HasForeignKey(x => x.DailyMissionId).OnDelete(DeleteBehavior.SetNull);
+
             // Both are computed views over Items. Left alone, EF discovers them
             // as extra navigations and adds a second, shadow foreign key —
             // convention does not require a setter for a navigation property.
@@ -670,17 +691,152 @@ public class WordOsDbContext(
             e.Navigation(x => x.Items)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
             e.Ignore(x => x.Queue);
+            e.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(ReviewPurpose.Weekly).HasSentinel(ReviewPurpose.Weekly);
+            e.HasIndex(x => x.DailyMissionId);
+            e.HasOne<DailyMission>().WithMany()
+                .HasForeignKey(x => x.DailyMissionId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<WeeklyReviewItem>(e =>
         {
             e.ToTable("weekly_review_items");
             e.HasKey(x => x.Id);
-            e.Property(x => x.Prompt).HasMaxLength(128);
+            // A line of the film with a gap in it is a prompt too (ADR-146).
+            e.Property(x => x.Prompt).HasMaxLength(512);
+            e.Property(x => x.Context).HasMaxLength(512);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(16)
+                .HasDefaultValue(ReviewQuestionKind.Meaning).HasSentinel(ReviewQuestionKind.Meaning);
             e.Property(x => x.CorrectAnswer).HasMaxLength(512);
             e.HasIndex(x => new { x.ReviewId, x.Position });
             e.HasOne<Word>().WithMany()
                 .HasForeignKey(x => x.WordId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── The Daily Mission (ADR-145) ─────────────────────────────────────
+        //
+        // Beside the pipeline, never inside it: no table here is read by
+        // eligibility, progression or archiving, and no column was added to
+        // `words` or `word_skill_states` to hold any of this.
+        b.Entity<DailyMission>(e =>
+        {
+            e.ToTable("daily_missions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.MissionType).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.ReinforcementMode).HasConversion<string?>().HasMaxLength(16);
+
+            // One a day, settled by the database: the app asks on every open,
+            // and two requests at once must find the same mission.
+            e.HasIndex(x => new { x.UserId, x.MissionDate }).IsUnique()
+                .HasDatabaseName("ix_daily_missions_one_per_day");
+            e.HasIndex(x => x.MissionDate);
+
+            e.HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<WeeklyFilm>().WithMany()
+                .HasForeignKey(x => x.FilmId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.Items)
+                .WithOne().HasForeignKey(x => x.MissionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.Navigation(x => x.Items).UsePropertyAccessMode(PropertyAccessMode.Field);
+            e.Ignore(x => x.Counted);
+            e.ToTable(t => t.HasCheckConstraint("CK_daily_missions_percentage",
+                "\"CompletionPercentage\" BETWEEN 0 AND 100"));
+        });
+
+        b.Entity<DailyMissionItem>(e =>
+        {
+            e.ToTable("daily_mission_items");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Skill).HasConversion<string?>().HasMaxLength(16);
+            e.Property(x => x.ItemType).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            // Nulls count as equal: a reinforcement word has no skill and the
+            // film has no word, and neither may appear twice for that.
+            e.HasIndex(x => new { x.MissionId, x.ItemType, x.WordId, x.Skill })
+                .IsUnique().AreNullsDistinct(false);
+            e.HasIndex(x => x.WordId);
+            e.HasOne<Word>().WithMany()
+                .HasForeignKey(x => x.WordId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SupplementalReviewSession>(e =>
+        {
+            e.ToTable("supplemental_review_sessions");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.HasIndex(x => x.ReviewId).IsUnique();
+            e.HasIndex(x => x.DailyMissionId);
+            e.HasIndex(x => new { x.UserId, x.Status });
+            e.HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<DailyMission>().WithMany()
+                .HasForeignKey(x => x.DailyMissionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<WeeklyReview>().WithMany()
+                .HasForeignKey(x => x.ReviewId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<SupplementalReviewItem>(e =>
+        {
+            e.ToTable("supplemental_review_items");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.OriginalWordState).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.SelectedAnswer).HasMaxLength(512);
+            e.HasIndex(x => new { x.ReviewSessionId, x.WordId, x.AttemptNumber }).IsUnique();
+            e.HasIndex(x => x.WordId);
+            e.HasOne<SupplementalReviewSession>().WithMany()
+                .HasForeignKey(x => x.ReviewSessionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Word>().WithMany()
+                .HasForeignKey(x => x.WordId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<WordReinforcement>(e =>
+        {
+            e.ToTable("word_reinforcement_history");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ReinforcementMode).HasConversion<string?>().HasMaxLength(16);
+            e.Property(x => x.SourceType).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            // One row per word per experience per mission: showing the same
+            // passage twice is not reinforcing the word twice.
+            e.HasIndex(x => new { x.DailyMissionId, x.WordId, x.SourceType }).IsUnique();
+            e.HasIndex(x => new { x.UserId, x.WordId, x.CooldownUntil });
+            e.HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Word>().WithMany()
+                .HasForeignKey(x => x.WordId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<DailyMission>().WithMany()
+                .HasForeignKey(x => x.DailyMissionId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<WeeklyFilm>(e =>
+        {
+            e.ToTable("weekly_films");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Level).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.Title).HasMaxLength(120);
+            e.Property(x => x.AiModel).HasMaxLength(64);
+            e.Property(x => x.PromptVersion).HasMaxLength(64);
+            e.Property(x => x.ScriptJson).HasColumnType("jsonb");
+            e.Property(x => x.QuestionsJson).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.UserId, x.CycleStart }).IsUnique()
+                .HasDatabaseName("ix_weekly_films_one_per_week");
+            // Finding the voices old enough to drop.
+            e.HasIndex(x => x.CycleEnd).HasFilter("\"AudioPack\" IS NOT NULL");
+            e.HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<ProductSetting>(e =>
+        {
+            e.ToTable("product_settings");
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(64);
+            e.Property(x => x.ValueJson).HasColumnType("jsonb").IsRequired();
+            e.HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UpdatedBy).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<LexiconEntry>(e =>

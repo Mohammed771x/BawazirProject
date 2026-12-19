@@ -146,7 +146,7 @@ void main() {
     finishChallenge();
     expect(shared.hub(demo).weeklyReview.practiceAvailable, isTrue);
 
-    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.physicalSize = const Size(1200, 3900);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(ProviderScope(

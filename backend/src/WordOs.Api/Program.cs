@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using WordOs.Api.Admin;
+using WordOs.Api.Missions;
 using WordOs.Api.Endpoints;
 using WordOs.Application.Abstractions;
 using WordOs.Domain.Common;
@@ -243,6 +244,23 @@ builder.Services.AddHttpClient<ISpeechSynthesizer, HttpSpeechSynthesizer>((provi
         .GetRequiredService<IOptions<AiServiceOptions>>().Value;
     client.BaseAddress = new Uri(aiOptions.BaseUrl);
     client.Timeout = TimeSpan.FromSeconds(aiOptions.TimeoutSeconds);
+});
+
+// ── The Daily Mission (ADR-145) and its weekly film (ADR-146) ────────────────
+builder.Services.Configure<WeeklyFilmOptions>(
+    builder.Configuration.GetSection(WeeklyFilmOptions.SectionName));
+builder.Services.AddScoped<DailyMissionSettingsStore>();
+builder.Services.AddScoped<DailyMissionService>();
+builder.Services.AddScoped<FilmProducer>();
+builder.Services.AddSingleton<FilmWorkshop>();
+// Its own timeout: the screenplay may wait out one provider before another.
+builder.Services.AddHttpClient<IFilmScriptWriter, HttpFilmScriptWriter>((provider, client) =>
+{
+    var aiOptions = provider
+        .GetRequiredService<IOptions<AiServiceOptions>>().Value;
+    var film = provider.GetRequiredService<IOptions<WeeklyFilmOptions>>().Value;
+    client.BaseAddress = new Uri(aiOptions.BaseUrl);
+    client.Timeout = TimeSpan.FromSeconds(film.ScriptTimeoutSeconds);
 });
 
 // ── Email ────────────────────────────────────────────────────────────────────
@@ -629,7 +647,9 @@ app.MapEventEndpoints();
 app.MapAdminIntelEndpoints();
 app.MapAdminProductEndpoints();
 app.MapAdminAgentEndpoints();
+app.MapAdminMissionEndpoints();
 app.MapSpeechEndpoints();
+app.MapDailyMissionEndpoints();
 
 app.Run();
 

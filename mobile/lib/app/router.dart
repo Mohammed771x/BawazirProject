@@ -16,8 +16,10 @@ import '../features/developer/developer_screen.dart';
 import '../features/developer/developer_user_screen.dart';
 import '../features/developer/developer_placement_screen.dart';
 import '../features/developer/developer_words_screen.dart';
+import '../features/film/weekly_film_screen.dart';
 import '../features/hub/app_shell.dart';
 import '../features/hub/hub_screen.dart';
+import '../features/mission/daily_mission_screen.dart';
 import '../features/onboarding/interests_screen.dart';
 import '../features/onboarding/placement_screen.dart';
 import '../features/onboarding/welcome_onboarding_screen.dart';
@@ -45,6 +47,11 @@ class Routes {
   static const addWord = '/add-word';
   static const weeklyReview = '/weekly-review';
   static const weeklyReviewPractice = '/weekly-review?practice=1';
+  static const mission = '/mission';
+  static const weeklyFilm = '/weekly-film';
+  static const filmPreview = '/weekly-film?preview=1';
+  static const reinforcementReview = '/weekly-review?round=reinforcement';
+  static const filmReview = '/weekly-review?round=film';
   static const developer = '/developer';
 
   static String developerUser(String id) => '/developer/users/$id';
@@ -57,6 +64,14 @@ class Routes {
   static String word(String id) => '/word/$id';
   static String session(SkillType skill) =>
       '/session/${skill.wire.toLowerCase()}';
+
+  // The same screen, opened from the daily mission (ADR-145): on a duty, on a
+  // passage with today's difficult words in it, or to practise freely.
+  static String missionSession(SkillType skill) => '${session(skill)}?from=mission';
+  static String reinforcementSession(SkillType skill) =>
+      '${missionSession(skill)}&reinforce=1';
+  static String freeSession(SkillType skill) =>
+      '${missionSession(skill)}&practice=1';
 }
 
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -196,9 +211,26 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.weeklyReview,
         parentNavigatorKey: _rootKey,
         // `?practice=1` is the finished review's words again (ADR-120).
+        // `?round=` is a daily mission's (ADR-145).
         builder: (_, state) => WeeklyReviewScreen(
-          practice: state.uri.queryParameters['practice'] == '1',
+          round: switch (state.uri.queryParameters) {
+            {'practice': '1'} => ReviewRound.practice,
+            {'round': 'reinforcement'} => ReviewRound.reinforcement,
+            {'round': 'film'} => ReviewRound.film,
+            _ => ReviewRound.weekly,
+          },
         ),
+      ),
+      GoRoute(
+        path: Routes.mission,
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const DailyMissionScreen(),
+      ),
+      GoRoute(
+        path: Routes.weeklyFilm,
+        parentNavigatorKey: _rootKey,
+        builder: (_, state) => WeeklyFilmScreen(
+            preview: state.uri.queryParameters['preview'] == '1'),
       ),
       GoRoute(
         path: Routes.developer,
@@ -254,6 +286,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           skill: SkillType.fromWire(
             state.pathParameters['skill']!.toUpperCase(),
           ),
+          fromMission: state.uri.queryParameters['from'] == 'mission',
+          reinforces: state.uri.queryParameters['reinforce'] == '1',
+          practise: state.uri.queryParameters['practice'] == '1',
         ),
       ),
     ],

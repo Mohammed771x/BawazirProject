@@ -46,7 +46,7 @@ class AppEnvironment {
   /// every event and every bug report from a learner's phone said "dev", and an
   /// old build could not be told from a new one (ADR-143).
   static const String version =
-      String.fromEnvironment('WORDOS_VERSION', defaultValue: '1.3.5');
+      String.fromEnvironment('WORDOS_VERSION', defaultValue: '1.4.0');
 
   /// Which platform the report came from — iOS, Android, web.
   static String get platformName {
@@ -122,6 +122,13 @@ class AppEnvironment {
 
 final appEnvironmentProvider =
     Provider<AppEnvironment>((ref) => AppEnvironment.current);
+
+/// Whether this build shows a recorded sample of the weekly film (ADR-146).
+///
+/// For the owner's testers, while the film itself is switched off on the
+/// server. A build made without the define shows nothing of it.
+final filmPreviewProvider = Provider<bool>(
+    (ref) => const bool.fromEnvironment('WORDOS_FILM_PREVIEW'));
 
 final tokenStoreProvider = Provider<TokenStore>((ref) => TokenStore());
 

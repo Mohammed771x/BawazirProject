@@ -209,6 +209,25 @@ AI "passed" verdict as the state change itself (R2).*
 `review_id`, `word_id`, `attempt_number`, `is_correct`, `answered_at`.
 Wrong answers re-enter the queue; only `attempt_number = 1` feeds `weekly_score` (R9).
 
+`weekly_reviews.Purpose` (`Weekly`, `Practice`, `Reinforcement`, `Film`) and
+`DailyMissionId` say what a run is for; everything but `Weekly` is also `IsPractice`.
+`weekly_review_items.Kind` and `Context` describe the question, and `WordId` is null for a
+question about a film's story (ADR-145, ADR-146).
+
+### The Daily Mission (ADR-145, ADR-146)
+
+| Table | One row per | Holds |
+|---|---|---|
+| `daily_missions` | learner per local day (unique) | type, status, totals, percentage, chosen mode, film, week |
+| `daily_mission_items` | thing in it | word, skill (duties only), type, priority score, status. Unique on (mission, type, word, skill), nulls equal |
+| `supplemental_review_sessions` | multiple-choice round | `ReviewId` → the weekly-review run that asked, counts, accuracy, status |
+| `supplemental_review_items` | answer in one | word, its state then, answer, right or wrong, attempt number |
+| `word_reinforcement_history` | word per experience per mission | when shown, answered and finished; review count; `CooldownUntil` |
+| `weekly_films` | learner per learning week (unique) | words, those used, screenplay, questions, voices (`AudioPack`, dropped after the week) |
+| `product_settings` | settings document | JSON the Owner saved, over the deployed values |
+
+`skill_sessions.DailyMissionId` marks a practice passage made for a mission.
+
 ### `level_changes`
 `id`, `user_id`, `skill`, `previous_level`, `new_level`, `change_type`, `reason`,
 `sessions_considered`, `accuracy`, `created_at`.
@@ -273,3 +292,6 @@ users ─┬─ user_skill_levels (5)
    level exceeds the word's level by `archive_level_gap_steps`, and only when
    `exposure_count >= archive_min_exposure` (ADR-013).
 6. Weekly review writes only to `weekly_review*` and `analytics_events` (R9).
+8. The Daily Mission writes to its own tables, `weekly_review*` and practice
+   `skill_sessions`, and to no row the pipeline, the level engine or archiving reads
+   (ADR-145).

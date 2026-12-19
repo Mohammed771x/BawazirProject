@@ -10,3 +10,4 @@ __pycache__/
 
 # ملفات نظام macOS
 .DS_Store
+.film-deps/

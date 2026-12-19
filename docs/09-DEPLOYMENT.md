@@ -147,6 +147,10 @@ database replays `InitialSchema`, it is the wrong database** — stop.
 
 ### The simple way: connect as `wordos_migrator` itself (since 2026-09-28)
 
+`backend/migrate-neon.sh` does all of this section: it asks for the host and the
+password, applies what is pending, grants the new tables and prints the checks. A later
+migration that adds a table must add its name to the script's `tables`. By hand:
+
 `wordos_migrator` owns every table, so a migration run **as** it needs no
 borrowed role, no grant to hand back, and no `Options`. The only reason the
 workaround below existed is that nobody knew its password. Now the owner does —

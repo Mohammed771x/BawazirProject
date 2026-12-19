@@ -786,3 +786,15 @@ def test_the_hedge_is_configured_from_the_environment(monkeypatch):
 
     assert settings.edge_hedge_seconds == 3.5
     assert settings.edge_hedge_per_char == 0
+
+
+def test_a_characters_voice_is_asked_again_before_gemini(providers, monkeypatch):
+    """Nobody waits on a film line, and Gemini's quota is the lessons' (ADR-146)."""
+    monkeypatch.setattr(tts.time, "sleep", lambda _seconds: None)
+    providers["edge"] = [EdgeError("no audio"), EdgeError("no audio"), (MP3, GOOD)]
+
+    result = Synthesizer(settings(providers=EDGE)).synthesize(TEXT, "en-US-GuyNeural")
+
+    assert result.model == "edge:en-US-GuyNeural"
+    assert [voice for _, voice in providers["edge_calls"]] == ["en-US-GuyNeural"] * 3
+    assert providers["gemini_calls"] == []

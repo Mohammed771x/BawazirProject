@@ -11,6 +11,7 @@ import { FeedbackPage } from './pages/FeedbackPage'
 import { FunnelPage } from './pages/FunnelPage'
 import { InquiryPage } from './pages/InquiryPage'
 import { LearningPage } from './pages/LearningPage'
+import { MissionsPage } from './pages/MissionsPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { ProblemsPage } from './pages/ProblemsPage'
@@ -21,7 +22,7 @@ import { User360Page } from './pages/User360Page'
 import { UsersPage } from './pages/UsersPage'
 
 /**
- * Thirteen sections, each with its drill-downs beneath it:
+ * Fourteen sections, each with its drill-downs beneath it:
  * Overview → Analysis → Investigation → User → Event, and then
  * Decide → Implement → Measure (ADR-132).
  */
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="users/:id" element={<User360Page />} />
         <Route path="learning" element={<LearningPage />} />
         <Route path="learning/:skill" element={<SkillDetailPage />} />
+        <Route path="missions" element={<MissionsPage />} />
         <Route path="behavior" element={<BehaviorPage />} />
         <Route path="behavior/friction/:key" element={<FrictionPage />} />
         <Route path="retention" element={<RetentionPage />} />

@@ -58,6 +58,16 @@ public class SkillSession
     /// </remarks>
     public bool IsPractice { get; private set; }
 
+    /// <summary>
+    /// The daily mission this practice reinforces words for (ADR-145), or null.
+    /// </summary>
+    /// <remarks>
+    /// Only ever set on a practice session. The words woven into it are the
+    /// mission's, not the session's: it owns none, so nothing it records can
+    /// reach the pipeline.
+    /// </remarks>
+    public Guid? DailyMissionId { get; private set; }
+
     /// <summary>The passage or audio script, for Reading and Listening.</summary>
     public string? ContentText { get; private set; }
 
@@ -163,9 +173,11 @@ public class SkillSession
         SkillType skill,
         CefrLevel levelUsed,
         DateTimeOffset now,
-        bool isPractice = false) =>
+        bool isPractice = false,
+        Guid? dailyMissionId = null) =>
         new()
         {
+            DailyMissionId = dailyMissionId,
             UserId = userId,
             Skill = skill,
             LevelUsed = levelUsed,

@@ -91,8 +91,7 @@ void main() {
   testWidgets('the weekly review runs and reports a score', (tester) async {
     await bootAndSignIn(tester);
 
-    await tester.tap(find.text('Weekly Review'));
-    await tester.pumpAndSettle();
+    await openWeeklyReview(tester);
 
     // A bar rather than a count (ADR-091): "3 of 50" tells a learner who has
     // just started that they have forty-seven to go, at the moment they are

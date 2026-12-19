@@ -52,8 +52,7 @@ void main() {
   testWidgets('answering advances the review without a second tap',
       (tester) async {
     await bootAndSignIn(tester);
-    await tester.tap(find.text('Weekly Review'));
-    await tester.pumpAndSettle();
+    await openWeeklyReview(tester);
 
     final firstWord = tester
         .widgetList<Text>(find.byType(Text))
@@ -79,8 +78,7 @@ void main() {
   testWidgets('a wrong answer comes back later, never immediately',
       (tester) async {
     await bootAndSignIn(tester);
-    await tester.tap(find.text('Weekly Review'));
-    await tester.pumpAndSettle();
+    await openWeeklyReview(tester);
 
     final missed = tester
         .widgetList<Text>(find.byType(Text))

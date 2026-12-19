@@ -1474,6 +1474,275 @@ class MockEngine {
     );
   }
 
+  // ── Daily Mission (ADR-145) ───────────────────────────────────────────────
+  //
+  // Enough of `DailyMissionService` to drive the screens: the same four kinds
+  // of day, worked out afresh on each read from the word events. The choosing
+  // itself — scores, cooldowns, the week's boundaries — is the server's, and is
+  // tested there.
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool _judgedToday(MockWord w, SkillType skill) => w.events.any((e) =>
+      e.skill == skill &&
+      (e.type == WordEventType.skillPassed ||
+          e.type == WordEventType.skillFailed) &&
+      _sameDay(e.createdAt, now));
+
+  int _misses(MockWord w) =>
+      w.events.where((e) => e.type == WordEventType.skillFailed).length;
+
+  List<MockWord> _hardWords(MockUser user) {
+    final hard = [
+      for (final w in user.words)
+        if (w.state != WordState.archived &&
+            _misses(w) > 0 &&
+            (w.reinforcedAt == null ||
+                _sameDay(w.reinforcedAt!, now) ||
+                now.difference(w.reinforcedAt!).inDays >= 7))
+          w,
+    ]..sort((a, b) => _misses(b).compareTo(_misses(a)));
+    return hard.take(10).toList();
+  }
+
+  List<MockWord> _weekWords(MockUser user) => [
+        for (final w in user.words)
+          if (now.difference(w.addedAt).inDays < 7) w,
+      ];
+
+  MissionWord _missionWord(MockWord w, {bool done = false, int? misses}) =>
+      MissionWord(
+        wordId: w.id,
+        text: w.text,
+        meaning: w.meaning,
+        completed: done,
+        active: w.state == WordState.active,
+        incorrectAttempts: misses,
+      );
+
+  static MissionProgress _progress(Iterable<MissionWord> words,
+      {int extra = 0, int extraDone = 0}) {
+    final total = words.length + extra;
+    final done = words.where((w) => w.completed).length + extraDone;
+    return MissionProgress(
+      total: total,
+      completed: done,
+      remaining: total - done,
+      percentage: total == 0 ? 0 : done * 100 ~/ total,
+    );
+  }
+
+  DailyMission dailyMission(MockUser user) {
+    if (now.weekday == DateTime.friday) {
+      final week = _weekWords(user);
+      if (week.isNotEmpty) {
+        final watched =
+            user.filmWatchedAt != null && _sameDay(user.filmWatchedAt!, now);
+        final reviewed =
+            user.filmReviewedAt != null && _sameDay(user.filmReviewedAt!, now);
+        final words = [for (final w in week) _missionWord(w, done: reviewed)];
+        final progress =
+            _progress(words, extra: 1, extraDone: watched ? 1 : 0);
+        return DailyMission(
+          enabled: true,
+          missionId: 'mock-mission',
+          date: now,
+          kind: MissionKind.weeklyFilm,
+          completed: progress.remaining == 0,
+          progress: progress,
+          film: MissionFilm(
+            state: FilmState.ready,
+            title: 'The Lost Garden Key',
+            watched: watched,
+            review: reviewed
+                ? MissionStepStatus.completed
+                : watched
+                    ? MissionStepStatus.available
+                    : MissionStepStatus.locked,
+            words: words,
+          ),
+        );
+      }
+    } else {
+      final skills = <MissionSkill>[];
+      for (final skill in configuration.skillsOrder) {
+        final done = [
+          for (final w in user.words)
+            if (_judgedToday(w, skill)) w,
+        ];
+        final due = _eligibleWords(user, skill);
+        final target = max(0, user.levels[skill]!.dailyTargetWords - done.length);
+        final today = due.take(target).toList();
+        if (done.isEmpty && today.isEmpty) continue;
+        skills.add(MissionSkill(
+          skill: skill,
+          status: today.isEmpty
+              ? MissionStepStatus.completed
+              : done.isEmpty
+                  ? MissionStepStatus.available
+                  : MissionStepStatus.inProgress,
+          total: done.length + today.length,
+          completed: done.length,
+          remaining: today.length,
+          waitingAfterThis: due.length - today.length,
+          words: [
+            for (final w in done) _missionWord(w, done: true),
+            for (final w in today) _missionWord(w),
+          ],
+        ));
+      }
+      if (skills.isNotEmpty) {
+        final progress = _progress(skills.expand((c) => c.words));
+        final next =
+            skills.where((c) => c.remaining > 0).firstOrNull;
+        return DailyMission(
+          enabled: true,
+          missionId: 'mock-mission',
+          date: now,
+          kind: MissionKind.coreSkillDuties,
+          completed: progress.remaining == 0,
+          progress: progress,
+          skills: skills,
+          recommended: next == null
+              ? null
+              : MissionSuggestion(skill: next.skill, wordCount: next.remaining),
+        );
+      }
+    }
+
+    final hard = _hardWords(user);
+    final friday = now.weekday == DateTime.friday;
+    if (hard.isEmpty) {
+      return DailyMission(
+        enabled: true,
+        date: now,
+        notice: friday
+            ? 'NO_WEEKLY_WORDS'
+            : user.words.isEmpty
+                ? 'NO_WORDS'
+                : 'NOTHING_DIFFICULT',
+      );
+    }
+
+    final words = [
+      for (final w in hard)
+        _missionWord(w, done: w.reinforcedAt != null, misses: _misses(w)),
+    ];
+    final progress = _progress(words);
+    return DailyMission(
+      enabled: true,
+      missionId: 'mock-mission',
+      date: now,
+      kind: MissionKind.reinforcement,
+      notice: friday ? 'NO_WEEKLY_WORDS' : 'NO_DUTIES',
+      completed: progress.remaining == 0,
+      progress: progress,
+      reinforcement: MissionReinforcement(
+        words: words,
+        modes: [
+          for (final mode in ReinforcementMode.values)
+            MissionMode(
+              mode: mode,
+              status: progress.remaining == 0 && user.reinforcedBy == mode
+                  ? MissionStepStatus.completed
+                  : MissionStepStatus.available,
+            ),
+        ],
+      ),
+    );
+  }
+
+  ReinforcementStart startReinforcement(MockUser user, ReinforcementMode mode) {
+    final words = _hardWords(user);
+    if (words.isEmpty) {
+      throw const ApiException('NO_REINFORCEMENT_TODAY',
+          "Today's mission is not a vocabulary review.",
+          statusCode: 409);
+    }
+    if (mode == ReinforcementMode.multipleChoice) {
+      final session = _missionReview(user, words);
+      _reviews[session.id]!.finishes = () => _reinforced(user, words, mode);
+      return ReinforcementStart(review: session);
+    }
+    final skill = mode == ReinforcementMode.reading
+        ? SkillType.reading
+        : SkillType.listening;
+    final session = startSession(user, skill, practice: true);
+    _sessions[session.id]?.finishes = () => _reinforced(user, words, mode);
+    return ReinforcementStart(session: session);
+  }
+
+  /// Recorded apart from everything the pipeline reads: no state, no
+  /// schedule, no exposure.
+  void _reinforced(MockUser user, List<MockWord> words, ReinforcementMode mode) {
+    user.reinforcedBy = mode;
+    for (final w in words) {
+      w.reinforcedAt = now;
+    }
+  }
+
+  WeeklyReviewSession _missionReview(MockUser user, List<MockWord> words) {
+    final meanings = words.map((w) => w.meaning).toList();
+    final review = _MockReview(
+      id: _newId('mr'),
+      userId: user.id,
+      periodStart: now,
+      totalWords: words.length,
+      isPractice: true,
+    );
+    for (final w in words) {
+      final item = _content.buildReviewItem(
+        wordId: w.id,
+        text: w.text,
+        meaning: w.meaning,
+        otherMeanings: meanings.where((m) => m != w.meaning).toList(),
+      );
+      review.queue.add(item);
+      review.correct[item.id] =
+          w.meaning.trim().isEmpty ? '—' : w.meaning.trim();
+      review.wordIds.add(w.id);
+    }
+    _reviews[review.id] = review;
+    return WeeklyReviewSession(
+      id: review.id,
+      periodStart: review.periodStart,
+      totalWords: review.totalWords,
+      queue: List.of(review.queue),
+      isPractice: true,
+    );
+  }
+
+  void reportFilm(MockUser user, {required bool watched}) {
+    if (watched) user.filmWatchedAt = now;
+  }
+
+  WeeklyReviewSession startFilmReview(MockUser user) {
+    if (user.filmWatchedAt == null) {
+      throw const ApiException('FILM_NOT_WATCHED',
+          'Watch the film first; the questions are about it.',
+          statusCode: 409);
+    }
+    final session = _missionReview(user, _weekWords(user));
+    final review = _reviews[session.id]!;
+    const story = ReviewItem(
+      id: 'mock-story',
+      wordId: null,
+      kind: ReviewQuestionKind.story,
+      prompt: 'What were they looking for?',
+      options: ['A lost key', 'A new car', 'A train ticket', 'A cat'],
+    );
+    review.queue.insert(0, story);
+    review.correct[story.id] = 'A lost key';
+    review.finishes = () => user.filmReviewedAt = now;
+    return WeeklyReviewSession(
+      id: session.id,
+      periodStart: session.periodStart,
+      totalWords: session.totalWords + 1,
+      queue: List.of(review.queue),
+      isPractice: true,
+    );
+  }
+
   // ── Sessions ──────────────────────────────────────────────────────────────
   SkillSession startSession(
     MockUser user,
@@ -2113,6 +2382,7 @@ class MockEngine {
   /// Applies the WordOS state machine. This is the rule set the C# backend owns.
   SessionResult completeSession(MockUser user, String sessionId) {
     final session = _requireSession(user, sessionId);
+    session.finishes?.call();
     final skill = session.skill;
     final outcomes = <WordOutcome>[];
 
@@ -2554,6 +2824,7 @@ class MockEngine {
       user.lastWeeklyReviewAt = now;
       user.lastReviewWordIds = review.wordIds.toList();
     }
+    review.finishes?.call();
     _reviews.remove(reviewId);
     // Note: no word state is touched here — measurement only (rule R9).
     return WeeklyReviewResult(
@@ -2880,6 +3151,10 @@ class MockWord {
   /// When the learner first recalled this word in a weekly challenge — after
   /// which it is never asked about again (ADR-099).
   DateTime? reviewPassedAt;
+
+  /// When a daily mission last went over it (ADR-145). Never read by the
+  /// pipeline.
+  DateTime? reinforcedAt;
   DateTime? archivedAt;
   final List<WordEvent> events = [];
 }
@@ -2957,6 +3232,9 @@ class _MockSession {
 
   /// A session that owns no words: nothing passes, nothing fails (§5).
   final bool isPractice;
+
+  /// What a daily mission does when this is finished (ADR-145).
+  void Function()? finishes;
 
   /// Cleared items → whether they were right on the **first** attempt.
   final Map<String, bool> results = {};
@@ -3102,6 +3380,9 @@ class _MockReview {
   /// over them later (ADR-120).
   final Set<String> wordIds = {};
   final Set<String> attempted = {};
+
+  /// What a daily mission does when this is finished (ADR-145).
+  void Function()? finishes;
   int firstPassCorrect = 0;
   int totalAttempts = 0;
 }
@@ -3183,6 +3464,11 @@ class MockUser {
   List<MockWord> get words =>
       [for (final w in allWords) if (w.state != WordState.deleted) w];
   DateTime? lastWeeklyReviewAt;
+
+  // Today's mission (ADR-145, ADR-146).
+  ReinforcementMode? reinforcedBy;
+  DateTime? filmWatchedAt;
+  DateTime? filmReviewedAt;
 
   /// The words of the last finished review, which practice goes over
   /// (ADR-120). Empty until one is finished.

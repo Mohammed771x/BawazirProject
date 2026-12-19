@@ -73,6 +73,10 @@ class HttpWordOsApi implements WordOsApi {
           if (session != null) options.headers['X-WordOS-Session'] = session;
           options.headers['X-WordOS-Version'] = AppEnvironment.version;
           options.headers['X-WordOS-Platform'] = AppEnvironment.platformName;
+          // So that "today" — and which day is Friday — is the learner's own
+          // and not the server's (ADR-145).
+          options.headers['X-WordOS-Utc-Offset'] =
+              '${DateTime.now().timeZoneOffset.inMinutes}';
 
           handler.next(options);
         },
@@ -586,6 +590,30 @@ class HttpWordOsApi implements WordOsApi {
 
   @override
   Future<HubState> hub() async => HubState.fromJson(await _get('/hub'));
+
+  @override
+  Future<DailyMission> dailyMission() async =>
+      DailyMission.fromJson(await _get('/daily-mission'));
+
+  @override
+  Future<ReinforcementStart> startReinforcement(ReinforcementMode mode) async =>
+      ReinforcementStart.fromJson(
+          await _post('/daily-mission/reinforcement', {'mode': mode.wire}));
+
+  @override
+  Future<void> requestWeeklyFilm() => _post('/daily-mission/film');
+
+  @override
+  Future<WeeklyFilm> weeklyFilm() async =>
+      WeeklyFilm.fromJson(await _get('/daily-mission/film'));
+
+  @override
+  Future<void> reportFilm({required bool watched}) => _post(
+      '/daily-mission/film/progress', {'stage': watched ? 'WATCHED' : 'OPENED'});
+
+  @override
+  Future<WeeklyReviewSession> startFilmReview() async =>
+      WeeklyReviewSession.fromJson(await _post('/daily-mission/film/review'));
 
   @override
   Future<List<WordCandidate>> lookupWord(String query) async {

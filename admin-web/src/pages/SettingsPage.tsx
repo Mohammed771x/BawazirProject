@@ -24,6 +24,7 @@ const ACTION_LABEL: Record<string, string> = {
   'decision.reject': 'رفض اقتراحًا', 'decision.implement': 'سجّل تنفيذ قرار', 'decision.reschedule': 'غيّر موعد تقييم',
   'decision.outcome': 'سجّل نتيجة', 'decision.close': 'أغلق قرارًا',
   'change.recorded': 'سجّل تغييرًا', 'change.edited': 'عدّل تغييرًا', 'change.concluded': 'كتب نتيجة تغيير',
+  'settings.missions': 'غيّر إعدادات المهمة اليومية',
 }
 
 const COVERAGE: Record<string, [string, string]> = {
@@ -152,7 +153,7 @@ export function SettingsPage() {
       <div className="page-head">
         <div>
           <h1>إعدادات النظام</h1>
-          <p>القيم التي تحكم التعلم والتحليل، صحة التتبع، الصلاحيات، وسجل التدقيق. القيم تُغيَّر في إعدادات الخادم لا من هنا (R3).</p>
+          <p>القيم التي تحكم التعلم والتحليل، صحة التتبع، الصلاحيات، وسجل التدقيق. القيم تُغيَّر في إعدادات الخادم لا من هنا (R3)، عدا المهمة اليومية فإعداداتها في صفحتها.</p>
         </div>
       </div>
       <Loader state={system}>{(s) => (

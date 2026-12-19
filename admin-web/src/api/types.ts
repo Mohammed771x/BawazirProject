@@ -661,6 +661,54 @@ export interface NotificationsPage {
   notes: string[]
 }
 
+/** The Daily Mission, measured apart from the five skills (ADR-145). */
+export interface MissionsPage {
+  period: Period
+  kpis: Kpi[]
+  byType: { type: string; label: string; generated: number; started: number; completed: number; completionRate: number | null }[]
+  modes: { mode: ReinforcementMode; count: number }[]
+  trend: { date: string; generated: number; started: number; completed: number }[]
+  hardest: { text: string; meaning: string; times: number; learners: number; wrong: number }[]
+  films: { made: number; failed: number; wordsUsed: number | null; tokens: number; models: { model: string; count: number }[] }
+}
+
+export type ReinforcementMode = 'MULTIPLE_CHOICE' | 'READING' | 'LISTENING'
+
+/** Mirrors `DailyMissionSettings` exactly; the server validates every value. */
+export interface MissionSettings {
+  enabled: boolean
+  restDayEnabled: boolean
+  restDay: string
+  weekStartsOn: string
+  capDutiesAtDailyTarget: boolean
+  reinforcementEnabled: boolean
+  modes: ReinforcementMode[]
+  reinforcementWords: number
+  minAttemptHistory: number
+  minIncorrectAttempts: number
+  lowAccuracy: number
+  minRecentMistakes: number
+  recentDays: number
+  reviewCooldownDays: number
+  preventRepeats: boolean
+  weights: Record<string, number>
+  filmEnabled: boolean
+  filmAutoGenerate: boolean
+  filmMinWords: number
+  filmMaxWords: number
+  filmTargetLines: number
+  filmStoryQuestions: number
+  filmAudioRetentionDays: number
+  filmMaxAttempts: number
+}
+
+export interface MissionSettingsView {
+  settings: MissionSettings
+  defaults: MissionSettings
+  updatedAt: string | null
+  canEdit: boolean
+}
+
 export interface Meta {
   me: { id: string; name: string; email: string; role: 'OWNER' | 'ANALYST' }
   canSeeContact: boolean

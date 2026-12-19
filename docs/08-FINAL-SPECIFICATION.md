@@ -525,6 +525,31 @@ above bends the width of a rectangle, never the score.
 
 ---
 
+## 8b. The Daily Mission
+
+The card at the top of the hub opens one screen with the learner's whole day (ADR-145).
+It shows how much is done, suggests what to start, and lets them start anything else on it.
+What kind of day it is, in order:
+
+1. **Friday, with words added this week** — the week's film, then questions about its story
+   and about every word of the week. No duties are listed.
+2. **Something is due** — one card per skill, with its words, up to one sitting each. The
+   suggestion is the exercise left open, or the first skill in the pipeline.
+3. **Nothing is due, and some words were hard** — up to ten of them, gone over as multiple
+   choice, inside a story, or inside something to listen to. The same words whichever is
+   chosen. A word shown is not chosen again for seven days.
+4. **None of that** — the free Reading and Listening lessons, with a line saying why.
+
+The learner never marks anything as done. Finishing a lesson anywhere in the app moves the
+mission. The same mission waits all day, across restarts, and a finished part is never taken
+back. **Nothing on this screen outside an official exercise changes a word** — not its state,
+its schedule, its skills, its level or its exposure.
+
+The numbers, the rest day, the three ways and the film are settings in the admin site
+(المهمة اليومية → الإعدادات), changed by the Owner without a deploy.
+
+---
+
 ## 9. My Words
 
 One searchable, paginated list. Pipeline state is deliberately not a set of tabs: the

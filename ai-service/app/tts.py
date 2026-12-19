@@ -669,10 +669,19 @@ class Synthesizer:
     def configured(self) -> bool:
         return self._settings.configured
 
-    def synthesize(self, text: str) -> Synthesis:
+    def synthesize(self, text: str, voice: str | None = None) -> Synthesis:
+        """``voice`` names an Edge voice for this one utterance — the weekly
+        film gives each character its own (ADR-146). Gemini, the fallback, keeps
+        its configured voice: a film line in the wrong voice beats silence.
+
+        A named voice is asked for again before that. Measured: one voice
+        answered "no audio" to four of a film's lines in the middle of making
+        it and to none a minute later. Nobody is waiting on a film line, and
+        the fallback costs the quota the lessons share."""
         s = self._settings
+        edge_voice = voice or s.edge_voice
         key = hashlib.sha256(
-            f"{','.join(s.providers)}|{s.edge_voice}|{s.voice}\n{text}".encode()
+            f"{','.join(s.providers)}|{edge_voice}|{s.voice}\n{text}".encode()
         ).hexdigest()
         cached = self._cache.get(key)
         if cached is not None:
@@ -684,7 +693,12 @@ class Synthesizer:
                 rejected.append(f"{provider}: not configured")
                 continue
             if provider == "edge":
-                result = self._edge(text, rejected)
+                for attempt in range(1 if voice is None else 3):
+                    if attempt:
+                        time.sleep(attempt)
+                    result = self._edge(text, rejected, edge_voice)
+                    if result is not None:
+                        break
             else:
                 result = self._gemini(text, rejected)
             if result is not None:
@@ -694,11 +708,13 @@ class Synthesizer:
         raise SynthesisError("no model produced usable audio: "
                              + "; ".join(rejected))
 
-    def _edge(self, text: str, rejected: list[str]) -> Synthesis | None:
+    def _edge(self, text: str, rejected: list[str],
+              voice: str | None = None) -> Synthesis | None:
         s = self._settings
-        name = f"edge:{s.edge_voice}"
+        voice = voice or s.edge_voice
+        name = f"edge:{voice}"
         try:
-            audio, heard = edge_speak(text, s.edge_voice, s.edge_timeout,
+            audio, heard = edge_speak(text, voice, s.edge_timeout,
                                       s.edge_parallel, s.edge_hedge_seconds,
                                       s.edge_hedge_per_char)
         except EdgeError as exc:

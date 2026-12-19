@@ -91,7 +91,8 @@ public static class EventValidation
             events.Where(e => e.Name == AnalyticsEventNames.LearningSessionEnded
                               && (!started.TryGetValue(e.SessionId ?? Guid.Empty, out var at) || at > e.OccurredAt)).Select(Ref));
 
-        var answered = scope.Events.Where(e => e.Name is AnalyticsEventNames.SkillAttemptSubmitted or AnalyticsEventNames.ReviewAnswered)
+        var answered = scope.Events.Where(e => e.Name is AnalyticsEventNames.SkillAttemptSubmitted or AnalyticsEventNames.ReviewAnswered
+                or AnalyticsEventNames.SupplementalReviewItemAnswered)
             .Select(e => e.SessionId).OfType<Guid>().ToHashSet();
         Check("session_without_activity", "جلسة تعلم دون إجابة", "fail",
             "لا تُسجل جلسة تعلم إلا عند أول إجابة. الجلسات المستعادة من قبل تسجيل المحاولات مستثناة لأن إجاباتها محفوظة مع التمرين.",

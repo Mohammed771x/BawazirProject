@@ -62,6 +62,10 @@ public sealed class ApiFactory(string connectionString)
         // spends a policy this setting does not touch.
         builder.UseSetting("RateLimits:AuthenticationPermits", "1000");
 
+        // The film ships switched off; these tests are about it being on. The
+        // day without it has its own test.
+        builder.UseSetting("DailyMission:FilmEnabled", "true");
+
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<WordOsDbContext>>();
@@ -99,6 +103,10 @@ public sealed class ApiFactory(string connectionString)
             services.AddSingleton<ISpeechTranscriber>(Speech);
             services.RemoveAll<ISpeechSynthesizer>();
             services.AddSingleton<ISpeechSynthesizer>(Voice);
+
+            // Nor does the weekly film's screenwriter (ADR-146).
+            services.RemoveAll<WordOs.Api.Missions.IFilmScriptWriter>();
+            services.AddSingleton<WordOs.Api.Missions.IFilmScriptWriter>(Film);
 
             // The admin interpreter never reaches a model either (ADR-125).
             services.RemoveAll<IAdminInsightService>();
@@ -141,6 +149,9 @@ public sealed class ApiFactory(string connectionString)
 
     /// <summary>The stand-in for Gemini's voice (ADR-108).</summary>
     public StubSpeechSynthesizer Voice { get; } = new();
+
+    /// <summary>The stand-in for the model that writes screenplays.</summary>
+    public StubFilmScriptWriter Film { get; } = new();
 
     /// <summary>Every email the API tried to send, in order.</summary>
     public CapturingEmailSender Email { get; } = new();

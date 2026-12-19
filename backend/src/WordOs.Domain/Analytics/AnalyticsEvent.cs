@@ -222,6 +222,8 @@ public static class AnalyticsEventNames
     public const string NotificationOpened = "notification_opened";
     public const string ApiError = "api_error";
     public const string EmptyStateShown = "empty_state_shown";
+    /// <summary>The Daily Mission screen was opened (ADR-145).</summary>
+    public const string DailyMissionViewed = "daily_mission_viewed";
 
     // ── Written by the server: official learning transitions ────────────────
     //
@@ -264,13 +266,41 @@ public static class AnalyticsEventNames
     /// </summary>
     public const string RemindersPlanned = "reminders_planned";
 
+    // ── Written by the server: the Daily Mission (ADR-145, ADR-146) ─────────
+    //
+    // Apart from the learning events on purpose. None of these is an official
+    // skill result, and no figure about the five skills reads them.
+    public const string DailyMissionGenerated = "daily_mission_generated";
+    public const string DailyMissionStarted = "daily_mission_started";
+    public const string DailyMissionItemCompleted = "daily_mission_item_completed";
+    public const string DailyMissionCompleted = "daily_mission_completed";
+    /// <summary>Begun, and the day ended first. Written when the next day is opened.</summary>
+    public const string DailyMissionAbandoned = "daily_mission_abandoned";
+
+    public const string SupplementalReviewStarted = "supplemental_review_started";
+    public const string SupplementalReviewItemAnswered = "supplemental_review_item_answered";
+    public const string SupplementalReviewCompleted = "supplemental_review_completed";
+    public const string SupplementalReviewAbandoned = "supplemental_review_abandoned";
+
+    public const string ReinforcementWordsSelected = "vocabulary_reinforcement_words_selected";
+    public const string ReinforcementOptionSelected = "vocabulary_reinforcement_option_selected";
+    public const string ReinforcementWordPresented = "vocabulary_reinforcement_word_presented";
+    public const string ReinforcementWordReviewed = "vocabulary_reinforcement_word_reviewed";
+    public const string ReinforcementCompleted = "vocabulary_reinforcement_completed";
+
+    public const string WeeklyFilmGenerated = "weekly_film_generated";
+    public const string WeeklyFilmViewed = "weekly_film_viewed";
+    public const string WeeklyFilmCompleted = "weekly_film_completed";
+    public const string WeeklyFilmReviewStarted = "weekly_film_review_started";
+    public const string WeeklyFilmReviewCompleted = "weekly_film_review_completed";
+
     /// <summary>What a phone is allowed to send. Server events are not on it.</summary>
     public static readonly IReadOnlySet<string> ClientNames = new HashSet<string>
     {
         AppOpen, AppBackground, SessionStart, SessionEnd, ScreenViewed, ScreenLeft,
         TranslationOpened, AudioPlayed, AudioReplayed, AudioPaused, AudioCompleted,
         HintUsed, FeedbackViewed, ExerciseExited, NotificationOpened,
-        ApiError, EmptyStateShown,
+        ApiError, EmptyStateShown, DailyMissionViewed,
     };
 
     public static readonly IReadOnlySet<string> ServerNames = new HashSet<string>
@@ -280,6 +310,24 @@ public static class AnalyticsEventNames
         ReviewCompleted, WordActivated,
         WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated,
         ReviewAnswered, AiCall, SessionAbandoned, RemindersPlanned,
+        DailyMissionGenerated, DailyMissionStarted, DailyMissionItemCompleted,
+        DailyMissionCompleted, DailyMissionAbandoned,
+        SupplementalReviewStarted, SupplementalReviewItemAnswered,
+        SupplementalReviewCompleted, SupplementalReviewAbandoned,
+        ReinforcementWordsSelected, ReinforcementOptionSelected, ReinforcementWordPresented,
+        ReinforcementWordReviewed, ReinforcementCompleted,
+        WeeklyFilmGenerated, WeeklyFilmViewed, WeeklyFilmCompleted,
+        WeeklyFilmReviewStarted, WeeklyFilmReviewCompleted,
+    };
+
+    /// <summary>
+    /// Written without the learner doing anything: the server making a plan,
+    /// closing yesterday's, or finishing a film in the background.
+    /// </summary>
+    private static readonly IReadOnlySet<string> ServerOnItsOwn = new HashSet<string>
+    {
+        AiCall, RemindersPlanned, DailyMissionGenerated, DailyMissionAbandoned,
+        SupplementalReviewAbandoned, ReinforcementWordsSelected, WeeklyFilmGenerated,
     };
 
     /// <summary>
@@ -302,7 +350,7 @@ public static class AnalyticsEventNames
     public static bool IsLearnerAction(AnalyticsEvent e) =>
         e.Source == AnalyticsSource.Client
             ? e.Name != SessionEnd
-            : e.Name is not (AiCall or RemindersPlanned);
+            : !ServerOnItsOwn.Contains(e.Name);
 
     /// <summary>Events that mean nothing without the learning session they belong to.</summary>
     public static readonly IReadOnlySet<string> NeedLearningSession = new HashSet<string>
@@ -310,12 +358,15 @@ public static class AnalyticsEventNames
         PracticeStarted, LearningSessionStarted, LearningSessionEnded, SkillAttemptSubmitted,
         SkillRetryStarted, ReviewCompleted, SessionAbandoned,
         WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated, ReviewAnswered,
+        SupplementalReviewStarted, SupplementalReviewItemAnswered, SupplementalReviewCompleted,
+        SupplementalReviewAbandoned, WeeklyFilmReviewStarted, WeeklyFilmReviewCompleted,
     };
 
     public static readonly IReadOnlySet<string> NeedWord = new HashSet<string>
     {
         WordAdded, WordActivated, SkillPassed, SkillFailed, SkillRetryStarted,
         WritingEvaluated, SpeakingWordEvaluated, ReviewAnswered,
+        SupplementalReviewItemAnswered, ReinforcementWordPresented, ReinforcementWordReviewed,
     };
 
     public static readonly IReadOnlySet<string> NeedSkill = new HashSet<string>

@@ -111,6 +111,7 @@ void main() {
         reason: 'a learner who signed in last time is already signed in');
     expect(find.text('Reading'), findsWidgets,
         reason: 'the app opens where it left off, not on the login form');
+    await tester.pump(const Duration(seconds: 1)); // The daily mission's reply.
   });
 
   test('signing out never sends the learner back through the product tour',

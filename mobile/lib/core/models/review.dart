@@ -4,22 +4,54 @@
 /// (rule R9). Wrong answers go back to the end of the queue until cleared.
 library;
 
+/// What a question asks for. The weekly review asks only [meaning]; the
+/// questions after the week's film ask all four (ADR-146).
+enum ReviewQuestionKind {
+  /// What does this word mean?
+  meaning('MEANING'),
+
+  /// What did it mean in this line?
+  context('CONTEXT'),
+
+  /// Which word was said here?
+  gap('GAP'),
+
+  /// What happened in the film?
+  story('STORY');
+
+  const ReviewQuestionKind(this.wire);
+  final String wire;
+
+  static ReviewQuestionKind fromWire(String? value) =>
+      values.where((k) => k.wire == value).firstOrNull ?? meaning;
+}
+
 class ReviewItem {
   const ReviewItem({
     required this.id,
     required this.wordId,
     required this.prompt,
     required this.options,
+    this.kind = ReviewQuestionKind.meaning,
+    this.context,
   });
 
   final String id;
-  final String wordId;
+
+  /// Null for a question about the film's story, which is about no one word.
+  final String? wordId;
+  final ReviewQuestionKind kind;
+
+  /// The line the question is about, where there is one.
+  final String? context;
   final String prompt;
   final List<String> options;
 
   factory ReviewItem.fromJson(Map<String, dynamic> json) => ReviewItem(
         id: json['id'] as String,
-        wordId: json['wordId'] as String,
+        wordId: json['wordId'] as String?,
+        kind: ReviewQuestionKind.fromWire(json['kind'] as String?),
+        context: json['context'] as String?,
         prompt: json['prompt'] as String? ?? '',
         options: (json['options'] as List<dynamic>? ?? const []).cast<String>(),
       );
@@ -27,6 +59,8 @@ class ReviewItem {
   Map<String, dynamic> toJson() => {
         'id': id,
         'wordId': wordId,
+        'kind': kind.wire,
+        'context': context,
         'prompt': prompt,
         'options': options,
       };

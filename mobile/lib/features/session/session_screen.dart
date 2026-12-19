@@ -27,9 +27,25 @@ import 'word_lookup_sheet.dart';
 /// The screen never decides whether an answer is right, whether a word passed,
 /// or when it comes back — it submits and renders what it is told (rule R1).
 class SessionScreen extends ConsumerStatefulWidget {
-  const SessionScreen({super.key, required this.skill});
+  const SessionScreen({
+    super.key,
+    required this.skill,
+    this.reinforces = false,
+    this.practise = false,
+    this.fromMission = false,
+  });
 
   final SkillType skill;
+
+  /// Opened from a daily mission, to meet today's difficult words in a passage
+  /// (ADR-145). The same practice session otherwise.
+  final bool reinforces;
+
+  /// Opened to practise freely, without asking first whether anything is due.
+  final bool practise;
+
+  /// Opened from the daily mission, which is where leaving it goes back to.
+  final bool fromMission;
 
   @override
   ConsumerState<SessionScreen> createState() => _SessionScreenState();
@@ -338,7 +354,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   }
 
   /// True once the learner has chosen to practise instead of waiting (§5).
-  bool _practice = false;
+  late bool _practice = widget.practise;
 
   Future<void> _start() async {
     setState(() {
@@ -349,10 +365,13 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       // Resuming is the same call: the server returns the open session for this
       // skill if there is one, so a killed app picks up exactly where it was
       // (and does not spend a second AI call on a new passage).
-      final session = await _api.startSession(
-        widget.skill,
-        practice: _practice,
-      );
+      final session = widget.reinforces
+          ? (await _api.startReinforcement(
+                  widget.skill == SkillType.listening
+                      ? ReinforcementMode.listening
+                      : ReinforcementMode.reading))
+              .session!
+          : await _api.startSession(widget.skill, practice: _practice);
       if (!mounted) return;
 
       // Where to continue is the server's answer, not `items.first` — on a
@@ -1151,7 +1170,8 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
               const SizedBox(height: AppSpacing.xs),
               OutlinedButton(
                 onPressed: () => Navigator.of(context).maybePop(),
-                child: Text(s.backToHub),
+                child:
+                    Text(widget.fromMission ? s.backToMission : s.backToHub),
               ),
             ],
           ),
@@ -1178,6 +1198,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
         transcript: widget.skill == SkillType.listening
             ? _session?.content
             : null,
+        backLabel: widget.fromMission ? s.backToMission : null,
         onClose: () => Navigator.of(context).maybePop(),
       );
     }

@@ -2,7 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/enums.dart';
+import '../models/mission.dart';
 import '../models/reminder.dart';
+import '../models/review.dart';
 import '../storage/app_preferences.dart';
 import '../storage/preferences_providers.dart';
 
@@ -113,6 +115,18 @@ class AppStrings {
 
         // Adding words.
         'WORD_ALREADY_ADDED' => alreadyInYourWords,
+
+        // The Daily Mission (ADR-145): the day moved on under the screen.
+        'EXERCISE_OPEN' => reinforcementBusy,
+        'MODE_UNAVAILABLE' ||
+        'NO_REINFORCEMENT_TODAY' ||
+        'NO_FILM_TODAY' =>
+          _(
+            'Your mission has changed. Go back to see it as it is now.',
+            'تغيّرت مهمتك. ارجع لتراها كما هي الآن.',
+          ),
+        'FILM_NOT_READY' => weeklyFilmMaking,
+        'FILM_NOT_WATCHED' => weeklyFilmQuestionsLocked,
         'WORD_CHANGED' => _(
             'This word changed while you were editing it. Reopen it and try again.',
             'تغيّرت هذه الكلمة أثناء تعديلها. افتحها من جديد وحاول مرة أخرى.',
@@ -630,6 +644,268 @@ class AppStrings {
         count == 1 ? 'كلمة واحدة جاهزة' : '$count كلمات جاهزة',
       );
   String get nothingDue => _('Nothing due yet', 'لا يوجد مستحق الآن');
+
+  // ── Daily Mission (ADR-145) ────────────────────────────────────────────────
+
+  /// A count of words as Arabic says it: one and two have forms of their own,
+  /// three to ten take the plural, and from eleven the singular returns.
+  String _words(int n) => _(
+        n == 1 ? '1 word' : '$n words',
+        switch (n) {
+          1 => 'كلمة واحدة',
+          2 => 'كلمتان',
+          >= 3 && <= 10 => '$n كلمات',
+          _ => '$n كلمة',
+        },
+      );
+
+  String get dailyMission => _('Your Daily Mission', 'مهمتك اليومية');
+  String missionHello(String name) =>
+      name.isEmpty ? _('Hello!', 'مرحبًا!') : _('Hello, $name!', 'مرحبًا يا $name!');
+  String get missionLetsGo =>
+      _('Let\'s make progress today.', 'هيا نتقدم خطوة اليوم.');
+  String get missionDone => _(
+        'You finished today\'s mission. Well done!',
+        'أكملت مهمة اليوم. أحسنت!',
+      );
+  String missionActivities(int done, int total) => _(
+        '$done / $total activities completed',
+        'أكملت $done من $total',
+      );
+  String get missionTotal => _('Total', 'الكل');
+  String get missionCompleted => _('Completed', 'المكتمل');
+  String get missionRemaining => _('Remaining', 'المتبقي');
+  String missionProgressLabel(int percent) =>
+      _('Today\'s progress: $percent percent', 'تقدم اليوم: $percent بالمئة');
+
+  /// The guide's sentence about what to do first.
+  String missionSuggestion(String name, SkillType skill, int words) {
+    final ready = _(
+      'Your ${skillName(skill)} activity is ready. '
+          'You have ${_words(words)} waiting for you.',
+      'نشاط ${skillName(skill)} جاهز، وفيه ${_words(words)} بانتظارك.',
+    );
+    if (name.isEmpty) return ready;
+    return _('Let\'s get started, $name! $ready', 'لنبدأ يا $name! $ready');
+  }
+
+  String missionStart(SkillType skill) =>
+      _('Start ${skillName(skill)}', 'ابدأ ${skillName(skill)}');
+  String missionContinue(SkillType skill) =>
+      _('Continue ${skillName(skill)}', 'تابع ${skillName(skill)}');
+  String get missionOrChoose =>
+      _('Or choose another activity', 'أو اختر نشاطًا آخر');
+  String get missionTasks => _('Today\'s learning tasks', 'أنشطة اليوم');
+  String missionWordsAvailable(int n) =>
+      _('${_words(n)} available', '${_words(n)} بانتظارك');
+  String missionSkillDone(int n) =>
+      _('${_words(n)} done', 'أنجزت ${_words(n)}');
+  String missionSkillPartly(int done, int total) =>
+      _('$done of ${_words(total)} done', 'أنجزت $done من $total');
+  String missionMoreWaiting(int n) => _(
+        n == 1 ? '1 more word waiting for another day' : '$n more words waiting for another day',
+        'وتنتظرك ${_words(n)} ليوم آخر',
+      );
+
+  /// On the hub's card: where today stands, in one line.
+  String missionCardLine(MissionKind kind, {required bool done}) => done
+      ? _('Done for today', 'اكتملت مهمة اليوم')
+      : switch (kind) {
+          MissionKind.coreSkillDuties =>
+            _('Your activities for today, in one place', 'أنشطة يومك في مكان واحد'),
+          MissionKind.reinforcement =>
+            _('Strengthen the words you found hard', 'قوِّ الكلمات التي صعبت عليك'),
+          MissionKind.weeklyFilm =>
+            _('Your weekly English story is ready', 'قصتك الأسبوعية بانتظارك'),
+          MissionKind.freePractice =>
+            _('Nothing due — read or listen freely', 'لا واجبات — اقرأ أو استمع بحرية'),
+        };
+
+  /// Why today looks like this. The server sends the reason; the app says it.
+  String? missionNotice(String? key) => switch (key) {
+        'NO_DUTIES' => _(
+            'Today you have no skills due for official practice. But you still '
+                'have an opportunity to strengthen your vocabulary!',
+            'لا توجد لديك اليوم مهارات مستحقة للتدريب الرسمي، لكن لديك فرصة '
+                'لتقوية كلماتك!',
+          ),
+        'NO_WEEKLY_WORDS' => _(
+            'Today is your film day, but you added no new words this week, so '
+                'there is no film. Add words and next week\'s story will be '
+                'made from them.',
+            'اليوم يوم الفيلم، لكنك لم تضف كلمات جديدة هذا الأسبوع، فلا يوجد '
+                'فيلم. أضف كلمات وستُصنع منها قصة الأسبوع القادم.',
+          ),
+        'RECENTLY_REVIEWED' => _(
+            'Nothing is due, and you went over your difficult words recently. '
+                'They need a few days to settle.',
+            'لا شيء مستحق اليوم، وقد راجعت كلماتك الصعبة مؤخرًا. امنحها بضعة '
+                'أيام لتثبت.',
+          ),
+        'NOTHING_DIFFICULT' => _(
+            'Nothing is due, and no word is giving you trouble. Enjoy something '
+                'in English!',
+            'لا شيء مستحق اليوم، ولا توجد كلمة تصعب عليك. استمتع بشيء '
+                'بالإنجليزية!',
+          ),
+        'NO_WORDS' => _(
+            'Add your first words and your daily mission will be built from '
+                'them.',
+            'أضف كلماتك الأولى، وستُبنى منها مهمتك اليومية.',
+          ),
+        _ => null,
+      };
+
+  String reinforcementIntro(int n) => _(
+        'We selected ${_words(n)} that you previously found difficult. '
+            'Let\'s practise them in the way you prefer!',
+        'اخترنا لك ${_words(n)} صعبت عليك سابقًا. راجعها بالطريقة التي تفضلها!',
+      );
+  String get reinforcementWords =>
+      _('Your selected words', 'كلماتك المختارة');
+  String missedTimes(int n) => _(
+        n == 1 ? 'missed once' : 'missed $n times',
+        switch (n) {
+          1 => 'أخطأت فيها مرة',
+          2 => 'أخطأت فيها مرتين',
+          >= 3 && <= 10 => 'أخطأت فيها $n مرات',
+          _ => 'أخطأت فيها $n مرة',
+        },
+      );
+  String get reinforcementChoose =>
+      _('Choose how to review', 'اختر طريقة المراجعة');
+  String reinforcementTitle(ReinforcementMode mode) => switch (mode) {
+        ReinforcementMode.multipleChoice =>
+          _('Test your memory', 'اختبر ذاكرتك'),
+        ReinforcementMode.reading =>
+          _('Read your vocabulary', 'اقرأ كلماتك'),
+        ReinforcementMode.listening =>
+          _('Listen to your vocabulary', 'استمع إلى كلماتك'),
+      };
+  String reinforcementBody(ReinforcementMode mode) => switch (mode) {
+        ReinforcementMode.multipleChoice => _(
+            'Let\'s see how much you remember! Multiple-choice questions on '
+                'your difficult words.',
+            'لنرَ كم تتذكر! أسئلة اختيار من متعدد على كلماتك الصعبة.',
+          ),
+        ReinforcementMode.reading => _(
+            'Discover your difficult words inside an interesting English story.',
+            'اكتشف كلماتك الصعبة داخل قصة إنجليزية ممتعة.',
+          ),
+        ReinforcementMode.listening => _(
+            'Improve your listening while meeting the words you found difficult.',
+            'طوّر استماعك وأنت تلتقي بالكلمات التي صعبت عليك.',
+          ),
+      };
+  String get reinforcementBusy => _(
+        'Finish the exercise you have open at this skill first.',
+        'أكمل أولًا التمرين المفتوح لديك في هذه المهارة.',
+      );
+  String get reinforcementNote => _(
+        'Extra practice: it never changes a word\'s progress.',
+        'تدريب إضافي: لا يغيّر مسار أي كلمة.',
+      );
+  String missionAccuracy(int percent) =>
+      _('First try: $percent%', 'من أول محاولة: $percent%');
+
+  String get missionFreeTitle =>
+      _('Read or listen freely', 'اقرأ أو استمع بحرية');
+  String get missionFreeBody => _(
+        'A passage made for your level, with no assigned words.',
+        'نص يناسب مستواك، دون كلمات محددة.',
+      );
+  String get backToMission => _('Back to your mission', 'العودة إلى مهمتك');
+
+  // ── The weekly film (ADR-146) ──────────────────────────────────────────────
+  String get weeklyFilm => _('Film of the Week', 'فيلم الأسبوع');
+  String get weeklyExperience =>
+      _('Your weekly vocabulary experience', 'تجربة كلماتك الأسبوعية');
+  String get weeklyFilmIntro => _(
+        'Watch your vocabulary come to life in a story written from the words '
+            'you added this week.',
+        'شاهد كلماتك تنبض بالحياة في قصة كُتبت من الكلمات التي أضفتها هذا '
+            'الأسبوع.',
+      );
+  String get weeklyFilmMaking => _(
+        'Your story is being written and voiced. It takes about a minute — you '
+            'can leave this screen.',
+        'تُكتب قصتك وتُسجَّل أصواتها الآن. يستغرق ذلك نحو دقيقة، ويمكنك مغادرة '
+            'الشاشة.',
+      );
+  String get weeklyFilmFailed => _(
+        'We could not make this week\'s film. You can still answer questions '
+            'about your words.',
+        'تعذّر إعداد فيلم هذا الأسبوع. يمكنك مع ذلك الإجابة عن أسئلة كلماتك.',
+      );
+  String get weeklyFilmRetry => _('Try making it again', 'حاول إعداده مجددًا');
+  String get weeklyFilmWatch => _('Watch the film', 'شاهد الفيلم');
+  String get weeklyFilmReplay => _('Watch again', 'شاهد مرة أخرى');
+  String get weeklyFilmQuestions =>
+      _('Questions about the film', 'أسئلة عن الفيلم');
+  String get weeklyFilmQuestionsBody => _(
+        'The story, and every word you added this week.',
+        'عن القصة، وعن كل كلمة أضفتها هذا الأسبوع.',
+      );
+  String get weeklyFilmQuestionsLocked => _(
+        'They open when you have watched the film.',
+        'تُفتح بعد مشاهدة الفيلم.',
+      );
+  String get weeklyFilmSubtitles =>
+      _('English subtitles', 'نص الحوار بالإنجليزية');
+  String get weeklyFilmYourWords =>
+      _('Your words in this film', 'كلماتك في هذا الفيلم');
+  String weeklyFilmCoverage(int used, int total) => _(
+        '$used of $total of your words are in the film',
+        'في الفيلم $used من كلماتك الـ$total',
+      );
+  String get weeklyFilmNotUsed =>
+      _('not in this film', 'لم تظهر في هذا الفيلم');
+  // A recorded sample, in a tester's build only.
+  String get filmPreviewBadge => _('Preview', 'عرض تجريبي');
+  String get filmPreviewCard => _(
+        'A sample of what is coming: a short story made from your own words.',
+        'نموذج لما سيأتي: قصة قصيرة تُصنع من كلماتك أنت.',
+      );
+  String get filmPreviewNote => _(
+        'This is a recorded sample with sample words. When the film is ready, '
+            'yours will come every week from the words you added, with '
+            'questions about it at the end.',
+        'هذا نموذج مسجَّل بكلمات للتجربة. عندما يجهز الفيلم، سيأتيك كل أسبوع '
+            'فيلم من الكلمات التي أضفتها، وفي نهايته أسئلة عنه.',
+      );
+  String get filmPreviewWords =>
+      _('The words in this film', 'كلمات هذا الفيلم');
+  String get weeklyFilmTheEnd => _('The End', 'النهاية');
+  String get weeklyFilmWords =>
+      _('Words you added this week', 'كلمات أضفتها هذا الأسبوع');
+
+  /// What a question after the film asks for.
+  String reviewQuestion(ReviewQuestionKind kind) => switch (kind) {
+        ReviewQuestionKind.meaning =>
+          _('What does this word mean?', 'ما معنى هذه الكلمة؟'),
+        ReviewQuestionKind.context =>
+          _('What did it mean in the film?', 'ماذا كانت تعني في الفيلم؟'),
+        ReviewQuestionKind.gap =>
+          _('Which of your words was said here?', 'أي كلماتك قيلت هنا؟'),
+        ReviewQuestionKind.story =>
+          _('What happened in the story?', 'ماذا حدث في القصة؟'),
+      };
+  String filmPlace(String place) => switch (place) {
+        'kitchen' => _('The kitchen', 'المطبخ'),
+        'living_room' => _('The living room', 'غرفة الجلوس'),
+        'garden' => _('The garden', 'الحديقة'),
+        'park' => _('The park', 'المتنزه'),
+        'classroom' => _('The classroom', 'الصف'),
+        'clinic' => _('The clinic', 'العيادة'),
+        'street' => _('The street', 'الشارع'),
+        'cafe' => _('The café', 'المقهى'),
+        _ => place,
+      };
+  String filmTime(String time) => switch (time) {
+        'evening' => _('Evening', 'المساء'),
+        'night' => _('Night', 'الليل'),
+        _ => _('Daytime', 'النهار'),
+      };
 
   /// The challenge, before it opens (ADR-089).
   ///

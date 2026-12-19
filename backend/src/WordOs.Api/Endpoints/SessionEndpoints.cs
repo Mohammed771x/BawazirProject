@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using WordOs.Api.Admin;
+using WordOs.Api.Missions;
 using WordOs.Application.Abstractions;
 using WordOs.Application.Sessions;
 using WordOs.Application.Words;
@@ -528,6 +529,7 @@ public static class SessionEndpoints
         IAiContentService ai,
         WordOsConfiguration config,
         IOptions<AdminIntelOptions> intel,
+        DailyMissionService missions,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -537,14 +539,58 @@ public static class SessionEndpoints
         if (!Enum.TryParse<SkillType>(skill, ignoreCase: true, out var skillType))
             return Problems.BadRequest("INVALID_SKILL", "Unknown skill.");
 
+        var started = await StartSessionAsync(
+            userId.Value, skillType, practice == true, null, db, ai, config, intel, clock, ct);
+        if (started.Error is not null) return started.Error;
+
+        if (started.Session is { IsPractice: false })
+            await missions.SkillStartedAsync(userId.Value, ct);
+
+        return Results.Ok(started.Payload);
+    }
+
+    /// <summary>
+    /// A daily mission's words, to be met in a passage rather than tested
+    /// (ADR-145).
+    /// </summary>
+    internal sealed record Reinforcement(Guid MissionId, IReadOnlyList<Word> Words);
+
+    /// <summary>A session ready to be played, or why there is none.</summary>
+    internal sealed record Started(IResult? Error, SkillSession? Session, object? Payload)
+    {
+        public static Started Refused(IResult error) => new(error, null, null);
+
+        public static Started With(SkillSession session, IReadOnlyList<Word> words) =>
+            new(null, session, ToSessionResponse(session, words));
+    }
+
+    /// <summary>
+    /// Resumes or starts a session at one skill.
+    /// </summary>
+    /// <param name="reinforcement">
+    /// Given, this is free practice — the same generator, the same questions,
+    /// the same screen — whose text is asked to use these words where they fit
+    /// instead of a few Active ones. It owns no words either way, so nothing in
+    /// it can pass, fail, reschedule or move a level.
+    /// </param>
+    internal static async Task<Started> StartSessionAsync(
+        Guid userId,
+        SkillType skillType,
+        bool isPracticeRequest,
+        Reinforcement? reinforcement,
+        WordOsDbContext db,
+        IAiContentService ai,
+        WordOsConfiguration config,
+        IOptions<AdminIntelOptions> intel,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
         var now = clock.GetUtcNow();
 
-        // Whether the *caller* asked for practice, which is not the same as
-        // whether they will get it — that also depends on the skill, and is
-        // settled further down. What is decided here is which open session, if
-        // any, they should be handed back.
-        var isPracticeRequest = practice == true;
-
+        // `isPracticeRequest` is whether the *caller* asked for practice, which
+        // is not the same as whether they will get it — that also depends on
+        // the skill, and is settled further down. What is decided here is which
+        // open session, if any, they should be handed back.
         // An unfinished session for this skill is resumed, not replaced. The
         // hub reports it as `activeSessionId`; starting again would throw away
         // answers the learner has already given and spend a fresh AI call to
@@ -587,18 +633,29 @@ public static class SessionEndpoints
             // is that it is on its way.
             else if (IsUnbuilt(open))
             {
-                return Problems.Conflict(
+                return Started.Refused(Problems.Conflict(
                     "SESSION_STARTING",
-                    "This session is still being prepared. Try again in a moment.");
+                    "This session is still being prepared. Try again in a moment."));
             }
             // A practice session standing in the way of a request for real
             // words is not resumed — but it is not dropped here either. Whether
             // it should give way depends on there being something to give way
             // *to*, and that is not known until the due words are counted a few
             // lines below. See the second half of this decision there.
-            else if (!(open.IsPractice && !isPracticeRequest))
+            // Reinforcement is about today's chosen words. Its own session is
+            // resumed; other practice gives way to it; and a real exercise the
+            // learner is in the middle of is never thrown away for it.
+            else if (reinforcement is not null && !open.IsPractice)
             {
-                return Results.Ok(ToSessionResponse(open, openWords));
+                return Started.Refused(Problems.Conflict(
+                    "EXERCISE_OPEN",
+                    "Finish the exercise you have open at this skill first."));
+            }
+            else if (reinforcement is null
+                         ? !(open.IsPractice && !isPracticeRequest)
+                         : open.DailyMissionId == reinforcement.MissionId)
+            {
+                return Started.With(open, openWords);
             }
         }
 
@@ -624,14 +681,16 @@ public static class SessionEndpoints
             .Include(w => w.Skills)
             .ToListAsync(ct);
 
-        var due = candidates
-            .Where(w => w.IsEligibleFor(skillType, now))
-            .OrderBy(w => w.SkillState(skillType).AvailableAt ?? w.AddedAt)
-            .ThenBy(w => w.AddedAt)
-            // Capped by the learner's daily target for this skill, and at ten
-            // below B1 whatever the target says (ADR-126).
-            .Take(config.SessionWordCap(contentLevel, level.DailyTargetWords))
-            .ToList();
+        // Nothing is due in a reinforcement session by definition: the words
+        // it is about are the mission's, woven into the text and never judged.
+        var due = reinforcement is not null
+            ? []
+            : SkillDuties.Due(candidates, skillType, now)
+                // Capped by the learner's daily target for this skill, and at
+                // ten below B1 whatever the target says (ADR-126).
+                .Take(SkillDuties.SittingSize(
+                    user.SkillLevels.ToDictionary(l => l.Skill), skillType, config))
+                .ToList();
 
         // Practice keeps a learner reading on a day when the pipeline is empty
         // (Part 2 §5). It is offered only for the two skills that make sense
@@ -648,8 +707,8 @@ public static class SessionEndpoints
         // half-way through as the price of being told there is nothing to do.
         if (due.Count == 0 && !isPractice)
         {
-            return Problems.Conflict(
-                "NO_WORDS_DUE", "No words are due for this skill yet.");
+            return Started.Refused(Problems.Conflict(
+                "NO_WORDS_DUE", "No words are due for this skill yet."));
         }
 
         // The other half of the decision left open above. There are words due
@@ -670,7 +729,7 @@ public static class SessionEndpoints
         }
 
         var session = SkillSession.Start(
-            userId.Value, skillType, contentLevel, now, isPractice);
+            userId, skillType, contentLevel, now, isPractice, reinforcement?.MissionId);
 
         // What this session is for, recorded now rather than inferred later
         // from its items — a conversation has no items, so a resumed Speaking
@@ -711,8 +770,8 @@ public static class SessionEndpoints
             // microseconds since. Asking again is honest and costs nothing.
             if (winner is null)
             {
-                return Problems.Conflict(
-                    "SESSION_RACE", "Another session was starting. Try again.");
+                return Started.Refused(Problems.Conflict(
+                    "SESSION_RACE", "Another session was starting. Try again."));
             }
 
             // Usually the winner is still generating: it claimed its row a
@@ -722,13 +781,12 @@ public static class SessionEndpoints
             // that. The same answer the resume path gives applies here.
             if (IsUnbuilt(winner))
             {
-                return Problems.Conflict(
+                return Started.Refused(Problems.Conflict(
                     "SESSION_STARTING",
-                    "This session is still being prepared. Try again in a moment.");
+                    "This session is still being prepared. Try again in a moment."));
             }
 
-            return Results.Ok(ToSessionResponse(
-                winner, await LoadSessionWordsAsync(db, winner, ct)));
+            return Started.With(winner, await LoadSessionWordsAsync(db, winner, ct));
         }
 
         var random = Random.Shared;
@@ -762,7 +820,8 @@ public static class SessionEndpoints
                     Words: await DescribeWordsAsync(db, due, ct),
                     Listening: listening,
                     ComprehensionCount: config.ComprehensionQuestionCount,
-                    ReuseWords: await DescribeWordsAsync(db, activeWords, ct),
+                    ReuseWords: await DescribeWordsAsync(
+                        db, reinforcement?.Words ?? activeWords, ct),
                     OptionStyle: optionStyle), ct);
 
                 session.SetContent(
@@ -773,8 +832,14 @@ public static class SessionEndpoints
                 SessionContentBuilder.BuildComprehensionItems(
                     session, content, due, listening, random, optionStyle);
 
-                await CreditExposureAsync(
-                    db, session.Id, activeWords, content.Text, now, ct);
+                // Not for reinforcement: exposure is an input to archiving, and
+                // a supplemental passage may not move a word towards it. What
+                // it showed is recorded in the reinforcement history instead.
+                if (reinforcement is null)
+                {
+                    await CreditExposureAsync(
+                        db, session.Id, activeWords, content.Text, now, ct);
+                }
                 break;
             }
 
@@ -841,7 +906,7 @@ public static class SessionEndpoints
         // follows is the second half of the same start: the content that was
         // just built, and the record that a session began.
         db.ActivityEvents.Add(ActivityEvent.Record(
-            userId.Value,
+            userId,
             isPractice ? ActivityType.PracticeStarted : ActivityType.SessionStarted,
             now, skillType, session.Id));
 
@@ -849,10 +914,12 @@ public static class SessionEndpoints
 
         // Here and not where the slot was claimed: an exercise whose content
         // failed to build was never put in front of anybody (ADR-143).
-        ServerEvents.Add(db, userId.Value, AnalyticsEventNames.PracticeStarted, now,
+        ServerEvents.Add(db, userId, AnalyticsEventNames.PracticeStarted, now,
             sessionId: session.Id, skill: skillType,
             level: skillType == SkillType.Spelling ? null : contentLevel,
-            props: new { practice = isPractice, words = due.Count },
+            props: reinforcement is null
+                ? (object)new { practice = isPractice, words = due.Count }
+                : new { practice = isPractice, words = 0, reinforcement = true },
             eventId: AnalyticsEventId.From(AnalyticsEventNames.PracticeStarted, session.Id));
 
         // A word back at a skill it has been judged at before. The attempt is
@@ -861,7 +928,7 @@ public static class SessionEndpoints
         {
             foreach (var word in due.Where(w => w.SkillState(skillType).Attempts > 0))
             {
-                ServerEvents.Add(db, userId.Value, AnalyticsEventNames.SkillRetryStarted, now,
+                ServerEvents.Add(db, userId, AnalyticsEventNames.SkillRetryStarted, now,
                     sessionId: session.Id, wordId: word.Id, skill: skillType,
                     attempt: word.SkillState(skillType).Attempts + 1,
                     eventId: AnalyticsEventId.From(AnalyticsEventNames.SkillRetryStarted, session.Id, word.Id));
@@ -870,7 +937,7 @@ public static class SessionEndpoints
 
         await db.SaveChangesAsync(ct);
 
-        return Results.Ok(ToSessionResponse(session, due));
+        return Started.With(session, due);
     }
 
     // ── Answer (comprehension, target word, spelling) ────────────────────────
@@ -1346,6 +1413,7 @@ public static class SessionEndpoints
         LevelEngine levels,
         WordOsConfiguration config,
         IOptions<AdminIntelOptions> intel,
+        DailyMissionService missions,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -1628,6 +1696,10 @@ public static class SessionEndpoints
                 : ActivityType.SessionCompleted,
             now, session.Skill, session.Id));
         await db.SaveChangesAsync(ct);
+
+        // After the lesson is safe, and apart from it: the mission reads what
+        // was just saved, and can never cost a learner their result (ADR-145).
+        await missions.SessionCompletedAsync(session, ct);
 
         return Results.Ok(new
         {

@@ -225,6 +225,8 @@ public static class IntelMeasures
             { Additive = true, Compute = s => Count(s, AnalyticsEventNames.ApiError) },
         };
 
+        list.AddRange(IntelMissions.Measures);
+
         foreach (var (n, label) in new[] { (1, "D1"), (7, "D7"), (30, "D30") })
         {
             list.Add(new($"retention_d{n}", $"Retention {label}", "retention", "pct", true,

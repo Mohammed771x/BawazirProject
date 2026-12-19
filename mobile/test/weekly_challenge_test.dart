@@ -156,11 +156,9 @@ void main() {
       // is the open one.
       await bootAndSignIn(tester);
 
-      expect(find.text('Weekly Review'), findsOneWidget);
       expect(find.textContaining('words ready'), findsWidgets);
 
-      await tester.tap(find.text('Weekly Review'));
-      await tester.pumpAndSettle();
+      await openWeeklyReview(tester);
 
       expect(find.textContaining('measures'), findsWidgets,
           reason: 'the card opened the challenge');

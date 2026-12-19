@@ -133,6 +133,15 @@ Time are counted by `AppUsage.cs` and nowhere else; a "session" on any page is a
 `learning_session_started`. The activation and word funnels are `IntelFunnel.cs` and
 nowhere else (ADR-144, `docs/13-LEARNING-FUNNEL.md`).
 
+**The Daily Mission** (ADR-145, ADR-146). `backend/src/WordOs.Api/Missions/` organises the
+day and never decides anything about a word: it must not call `ApplySessionResult`,
+`RecordExposure`, `MarkReviewed`, `Archive` or the level engine. Choosing difficult words is
+`ReinforcementPolicy.cs` and nowhere else. Its questions are asked by the weekly review's
+engine (`WeeklyReview.Purpose`), its passages by the practice session; do not add a second of
+either. Its settings are `DailyMissionSettings`, edited in the admin site. A new film place,
+role, mood or gesture needs a drawing in `film_stage_painter.dart` **and** a name in
+`WeeklyFilmOptions`.
+
 ## Conventions
 
 - Match the existing comment density: explain *why* (and cite the rule/document) rather than *what*.

@@ -7104,3 +7104,119 @@ can say which step loses the most students and which loses the most words.
 - `platform`, `version` and `cohort` are global filters. They are chosen on the
   funnel page, and shown on any page they affect.
 - Reference: `docs/13-LEARNING-FUNNEL.md`. Tests: `FunnelTests.cs` (13).
+
+## ADR-145 — The Daily Mission organises the day; it never decides anything about a word
+
+**Status:** accepted · **Date:** 2026-12-19
+
+**Asked for.** One screen that tells a learner what to do today: their duties when
+something is due, a review of difficult words when nothing is, and the week's film on
+Friday — without changing the five-skill lifecycle, and reusing what exists.
+
+### Decided
+
+1. **A layer beside the pipeline.** Seven new tables and no column on `words` or
+   `word_skill_states`. The mission calls none of `ApplySessionResult`,
+   `RecordExposure`, `MarkReviewed`, `Archive` or the level engine. A test takes
+   everything the pipeline knows about a learner before and after each kind of
+   mission and requires it to be identical.
+2. **Completion is read, never reported.** A duty is done when
+   `word_skill_states.LastAttemptAt` says it was judged today, which only an official
+   result writes. A duty failed is a duty done: the pipeline has rescheduled it.
+   The bookkeeping runs after the lesson is saved and cannot fail it. Whatever it
+   misses, the next read works out from the records.
+3. **One sitting a skill, not every word due.** Mission items stop at the learner's
+   daily target (ADR-126) and the card says how many wait. Forty due words on one card
+   is the overwhelm this screen was asked to remove. It is a setting.
+4. **The day can change kind and never loses progress.** Words added at noon turn a
+   reinforcement day into a duties day. What was finished still counts.
+5. **A day with nothing in it has no mission row.** The learner is offered the free
+   Reading and Listening lessons, and no figure counts a mission nobody was given.
+6. **The weekly review's engine asks every question.** `weekly_reviews` gained a
+   `Purpose`. A mission's round is played like a practice (ADR-120), so no weekly
+   figure sees it. `supplemental_review_sessions` and `_items` hold what the engine
+   does not keep: each answer, and the word's state at the time.
+7. **Reading and Listening are the existing practice session** with the mission's words
+   in place of the three Active ones the generator is usually given. Such a session
+   credits **no exposure**: exposure is an input to archiving (ADR-013), and a
+   supplemental passage may not move a word towards it.
+8. **A word is used when it is shown.** History is written when its question is
+   answered, when the passage containing it is handed over (found by the server in the
+   text, not claimed by the model), or when the film that says it is opened. Selecting
+   uses up nothing.
+9. **The cooldown is strict.** A word used in the last seven days is left out even when
+   that leaves three words or none. A short new list beats yesterday's again.
+10. **A passage that skipped a word drops it from today.** The word was not met, so it
+    is neither counted nor put into cooldown, and can be chosen tomorrow.
+11. **Today is the phone's.** The app sends its UTC offset in a header. A build that
+    sends none gets the reporting offset, as before (ADR-052).
+12. **Settings are the Owner's, in the admin site** (`product_settings`), over the
+    deployed values. They apply to missions made afterwards. Until now every setting
+    needed a deploy; this is the first that does not, because how many words and how
+    long a cooldown are things to try and not things to ship.
+
+### The Review Priority Score
+
+A word qualifies with at least 2 attempts and one of: 4 mistakes, 2 recent ones, or
+accuracy below 60%. Qualifying words are scored 0–100 over seven weighted signals
+(`ReinforcementPolicy.Score`) and ranked together, Active and in-progress alike. Every
+number is a setting.
+
+### Consequences
+
+- **Migration `DailyMission`**, additive. The running API keeps working against it, so
+  apply it before the deploy.
+- **AI cost:** none for duties or multiple choice. A reinforcement passage costs what
+  free practice already costs.
+- The hub is unchanged on Friday: skills that are due can still be started there. The
+  mission does not list them, and eligibility does not know what day it is.
+- Tests: `DailyMissionTests.cs` in both projects, `test/daily_mission_test.dart`.
+
+## ADR-146 — The weekly film: the model writes, the app draws, Edge speaks
+
+**Status:** accepted · **Date:** 2026-12-19
+
+The demo the owner approved on 2026-11-17, made permanent and attached to the mission.
+
+### Decided
+
+1. **One text call a film.** The model writes a screenplay of catalogue symbols (place,
+   role, mood, gesture) with the dialogue and the story questions. The backend checks
+   every symbol and finds the learner's words itself (R2). The app draws it with
+   `CustomPainter`. No image or video model is involved.
+2. **The film is of the learning week,** Saturday to Friday by default. A word added on
+   Friday after the film was made goes into next week's, so none falls between two.
+   With no words there is no film, and older words are never used to fill one.
+3. **Made behind the request.** It takes 35–50 seconds. The row says what is being made
+   and since when, so a restart loses nothing.
+4. **The story carries up to 20 words; the questions ask about all of them.** The
+   engine asks four kinds: what happened, which word was said, what it meant in that
+   line, and, for words the film did not use, what they mean.
+5. **The questions open after the film,** or at once if it could not be made.
+6. **The film review is not the weekly challenge.** The challenge asks about words a
+   week old or more (ADR-089). These were added this week, so they are asked as
+   practice and leave the challenge's pool as it was.
+7. **Voices are stored for 7 days after the week ends,** then dropped. They are nearly
+   all of a film's 330–430 KB.
+8. **A character's voice is asked for three times before Gemini's.** Measured:
+   `AndrewMultilingualNeural` answered "no audio" eight times while one film
+   was being made, and once in 22 tries outside it. The father now has
+   `AndrewNeural`, which answered 16 of 16.
+9. **It ships switched off** (owner, 2026-12-19). `filmEnabled` is false until the Owner
+   turns it on in the admin site. The rest day exists for the film, so with the film off
+   Friday keeps its duties. A build made with `WORDOS_FILM_PREVIEW=true` shows testers a
+   recorded sample, marked as one; it tells the server nothing and no questions follow.
+
+### Measured
+
+Ten words, B1: 17–24 lines, 63–85 s, 10 of 10 words used, every line voiced,
+3,000–3,900 tokens on Groq's free tier, $0.
+
+### Consequences
+
+- `edge-tts` moves to 7.3.1. Microsoft refused 7.2.8 with a 403 in the demo.
+- **Every film is made on the same day.** Groq's free allowance, shared with WordOS AI
+  (ADR-134), covers roughly 50 a day and only a few a minute. Beyond that the
+  screenplay goes to Gemini, at a fraction of a cent each.
+- Storage: at most two films' voices per active learner, so up to about 0.8 MB each on
+  Neon.

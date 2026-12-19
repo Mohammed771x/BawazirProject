@@ -28,13 +28,20 @@ public sealed class HttpSpeechSynthesizer(
     };
 
     public Task<SynthesizedSpeech> SynthesizeAsync(string text, CancellationToken ct = default) =>
-        gate.RunAsync(() => SendAsync(text, ct), ct);
+        gate.RunAsync(() => SendAsync(text, null, ct), ct);
 
-    private async Task<SynthesizedSpeech> SendAsync(string text, CancellationToken ct)
+    public Task<SynthesizedSpeech> SynthesizeAsync(string text, string? voice, CancellationToken ct = default) =>
+        gate.RunAsync(() => SendAsync(text, voice, ct), ct);
+
+    private async Task<SynthesizedSpeech> SendAsync(string text, string? voice, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/ai/synthesize")
         {
-            Content = JsonContent.Create(new { text }),
+            // No voice key at all when none was asked for: the request the
+            // tutor and Listening send is exactly what it always was.
+            Content = voice is null
+                ? JsonContent.Create(new { text })
+                : JsonContent.Create(new { text, voice }),
         };
 
         var token = options.Value.Token;

@@ -46,6 +46,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Skills Hub'), findsWidgets,
         reason: 'one back should be enough to leave one session');
+    // The daily mission is asked for again behind the hub and draws nothing
+    // until it answers, so there is no frame for `pumpAndSettle` to wait on.
+    await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('leaving a session immediately after starting it is safe',
@@ -68,6 +71,7 @@ void main() {
     // inside the test rather than outliving it — the app is doing the right
     // thing, and an unsettled test would report it as a pending timer.
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1)); // The daily mission too.
     expectNoCrash(tester, 'leaving a session while it was still loading');
   });
 

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../core/api/wordos_api.dart';
 import '../core/models/models.dart';
 import 'engine/mock_engine.dart';
+import 'mock_film.dart';
 
 /// ⚠️ DISPOSABLE — the development stand-in for the ASP.NET Core backend.
 ///
@@ -147,6 +148,29 @@ class MockWordOsApi implements WordOsApi {
 
   @override
   Future<HubState> hub() => _delay(() => engine.hub(_user));
+
+  @override
+  Future<DailyMission> dailyMission() =>
+      _delay(() => engine.dailyMission(_user));
+
+  @override
+  Future<ReinforcementStart> startReinforcement(ReinforcementMode mode) =>
+      _write(() => engine.startReinforcement(_user, mode), _aiLatency);
+
+  @override
+  Future<void> requestWeeklyFilm() => _write(() {});
+
+  @override
+  Future<WeeklyFilm> weeklyFilm() =>
+      _delay(() => WeeklyFilm.fromJson(mockWeeklyFilmJson()));
+
+  @override
+  Future<void> reportFilm({required bool watched}) =>
+      _write(() => engine.reportFilm(_user, watched: watched));
+
+  @override
+  Future<WeeklyReviewSession> startFilmReview() =>
+      _write(() => engine.startFilmReview(_user));
 
   @override
   Future<List<WordCandidate>> lookupWord(String query) =>

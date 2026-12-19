@@ -1,7 +1,7 @@
 import type {
   AiConversation, AiMessage, AttentionGroups, AuditItem, Behavior, ChangeDetail, DayDetail, ChangeInput, ChangeRow, CohortSide, DecisionDetail,
   DecisionInput, DecisionRow, Definitions, FeedbackPage, Filters, FrictionDetail,
-  InquirySummary, Investigation, Learning, Meta, NotificationsPage, Overview, Retention, Session, SkillDetail,
+  InquirySummary, Investigation, Learning, Meta, MissionSettings, MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session, SkillDetail,
   SystemInfo, EventValidation, FunnelReport, StoppedWord, UserRow, TimelineEvent, User360, UsersList,
 } from './types'
 
@@ -46,6 +46,9 @@ export interface AdminApi {
   rerun(id: string): Promise<Investigation>
   definitions(): Promise<Definitions>
   notifications(f: Filters): Promise<NotificationsPage>
+  missions(f: Filters): Promise<MissionsPage>
+  missionSettings(): Promise<MissionSettingsView>
+  saveMissionSettings(s: MissionSettings): Promise<MissionSettingsView>
   decisions(q?: { status?: string; area?: string; q?: string }): Promise<{ items: DecisionRow[]; counts: { proposed: number; active: number; due: number; closed: number } }>
   decision(id: string): Promise<DecisionDetail>
   proposeDecision(d: DecisionInput): Promise<{ id: string }>
@@ -156,6 +159,8 @@ export class HttpAdminApi implements AdminApi {
         const body = await response.json()
         code = body?.error?.code ?? code
         message = body?.error?.message ?? message
+        // A validation answer names the fields; the page marks them.
+        if (body?.errors) { code = 'VALIDATION'; message = `قيم غير مقبولة: ${Object.keys(body.errors).join('، ')}` }
       } catch {
         /* not JSON */
       }
@@ -261,6 +266,10 @@ export class HttpAdminApi implements AdminApi {
   rerun = (id: string) => this.request<Investigation>(`/admin/intel/inquiries/${id}/rerun`, { method: 'POST' })
   definitions = () => this.request<Definitions>('/admin/intel/definitions')
   notifications = (f: Filters) => this.request<NotificationsPage>(`/admin/intel/notifications${query({ ...f })}`)
+  missions = (f: Filters) => this.request<MissionsPage>(`/admin/intel/missions${query({ ...f })}`)
+  missionSettings = () => this.request<MissionSettingsView>('/admin/intel/missions/settings')
+  saveMissionSettings = (s: MissionSettings) =>
+    this.request<MissionSettingsView>('/admin/intel/missions/settings', { method: 'PUT', body: JSON.stringify(s) })
   decisions = (q: { status?: string; area?: string; q?: string } = {}) =>
     this.request<{ items: DecisionRow[]; counts: { proposed: number; active: number; due: number; closed: number } }>(`/admin/intel/decisions${query(q)}`)
   decision = (id: string) => this.request<DecisionDetail>(`/admin/intel/decisions/${id}`)

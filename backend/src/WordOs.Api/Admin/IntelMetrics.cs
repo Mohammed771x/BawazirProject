@@ -931,7 +931,7 @@ public static class IntelMetrics
         {
             foreach (var item in review.Items.Where(i => i.FirstAttemptCorrect is not null && i.AnsweredAt is not null))
             {
-                if (!scope.Period.Contains(item.AnsweredAt!.Value) || !byWord.TryGetValue(item.WordId, out var word)) continue;
+                if (!scope.Period.Contains(item.AnsweredAt!.Value) || !byWord.TryGetValue(item.WordId ?? Guid.Empty, out var word)) continue;
                 var before = word.Events.Where(e => e.CreatedAt < review.StartedAt
                                                     && e.Type is WordEventType.SkillPassed or WordEventType.SkillFailed)
                     .Select(e => e.CreatedAt).DefaultIfEmpty(word.AddedAt).Max();
@@ -998,10 +998,10 @@ public static class IntelMetrics
             .Select(r => (r.CompletedAt!.Value - r.StartedAt).TotalMilliseconds).ToList();
         var words = scope.Words.ToDictionary(w => w.Id);
 
-        var mostFailed = items.Where(i => i.FirstAttemptCorrect == false && words.ContainsKey(i.WordId))
-            .GroupBy(i => (words[i.WordId].Text, words[i.WordId].Meaning))
+        var mostFailed = items.Where(i => i.FirstAttemptCorrect == false && words.ContainsKey(i.WordId ?? Guid.Empty))
+            .GroupBy(i => (words[i.WordId!.Value].Text, words[i.WordId!.Value].Meaning))
             .Select(g => new WordFailure(g.Key.Text, g.Key.Meaning, g.Count(), g.Sum(i => i.Attempts),
-                g.Select(i => words[i.WordId].UserId).Distinct().Count()))
+                g.Select(i => words[i.WordId!.Value].UserId).Distinct().Count()))
             .OrderByDescending(w => w.Failures).Take(10).ToList();
 
         var trend = reviews.GroupBy(r => scope.Data.Day(r.StartedAt).AddDays(-(((int)scope.Data.Day(r.StartedAt).DayOfWeek + 1) % 7)))

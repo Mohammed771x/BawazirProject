@@ -94,6 +94,30 @@ abstract class WordOsApi {
   // ── Hub ───────────────────────────────────────────────────────────────────
   Future<HubState> hub();
 
+  // ── Daily Mission (ADR-145, ADR-146) ──────────────────────────────────────
+  /// Today, organised: what is due, or what is worth going over, or the week's
+  /// film. Asking twice on one day gives the same mission.
+  ///
+  /// A duty in it is started with [startSession] like any other, and nothing
+  /// is reported back: the server sees the lesson end.
+  Future<DailyMission> dailyMission();
+
+  /// Goes over today's difficult words in the way the learner chose. Asking
+  /// again resumes the same round or passage.
+  Future<ReinforcementStart> startReinforcement(ReinforcementMode mode);
+
+  /// Asks for the week's film to be made, or made again after a failure. It is
+  /// made behind the request: [dailyMission] says when it is ready.
+  Future<void> requestWeeklyFilm();
+
+  Future<WeeklyFilm> weeklyFilm();
+
+  /// Says the film was opened, or — [watched] — played to its end.
+  Future<void> reportFilm({required bool watched});
+
+  /// The questions after the film. Answered and finished like a weekly review.
+  Future<WeeklyReviewSession> startFilmReview();
+
   // ── Words ─────────────────────────────────────────────────────────────────
   Future<List<WordCandidate>> lookupWord(String query);
 

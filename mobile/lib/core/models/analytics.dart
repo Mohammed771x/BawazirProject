@@ -100,4 +100,5 @@ abstract final class ClientEvents {
   static const notificationOpened = 'notification_opened';
   static const apiError = 'api_error';
   static const emptyStateShown = 'empty_state_shown';
+  static const dailyMissionViewed = 'daily_mission_viewed';
 }

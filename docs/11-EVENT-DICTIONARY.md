@@ -132,6 +132,33 @@ answered in or not; written before its row is deleted), `ai_call`,
 `answer_submitted` → `skill_attempt_submitted`. Installed builds still send the
 old names, and the server stores the new ones.
 
+### The Daily Mission (ADR-145, ADR-146)
+
+None of these is an official result, and no figure about the five skills reads them. All
+are the server's except `daily_mission_viewed`, which is the phone's: the screen was opened.
+Each carries `missionId`.
+
+| Event | When | Once per |
+|---|---|---|
+| `daily_mission_generated` | a day's mission is made | mission |
+| `daily_mission_started` | the first thing in it is begun | mission |
+| `daily_mission_item_completed` | a duty was judged, a word reviewed, or the film watched (`item`) | item |
+| `daily_mission_completed` | everything in it is done | mission |
+| `daily_mission_abandoned` | begun, and the day ended first. Written when the next day is opened | mission |
+| `vocabulary_reinforcement_words_selected` | difficult words are chosen; `avoidedRecent` counts those in cooldown | mission |
+| `vocabulary_reinforcement_option_selected` | a way of reviewing is chosen (`mode`) | each change of mode |
+| `vocabulary_reinforcement_word_presented` | a word is really shown: asked, in the text, or said in the film | mission + word + source |
+| `vocabulary_reinforcement_word_reviewed` | it is answered, or the passage finished | mission + word + source |
+| `vocabulary_reinforcement_completed` | the chosen activity is finished | mission + source |
+| `supplemental_review_started` / `_completed` / `_abandoned` | a round of questions | round |
+| `supplemental_review_item_answered` | an answer, after the film too (`source`, `question`) | round + question + attempt |
+| `weekly_film_generated` | the film is written and voiced | film |
+| `weekly_film_viewed` / `weekly_film_completed` | opened; played to its end | film |
+| `weekly_film_review_started` / `_completed` | the questions after it | round |
+
+A round also opens a `learning_session_started` with `practice: true`, which every learning
+figure leaves out.
+
 ## 6. Where each figure comes from
 
 | Figure | Counted from |

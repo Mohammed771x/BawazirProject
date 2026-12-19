@@ -204,3 +204,16 @@ Future<void> bootAndSignIn(
     await tester.pump(const Duration(milliseconds: 500));
   }
 }
+
+/// Opens the hub's weekly review card, scrolling to it first.
+///
+/// The daily mission sits above the skills (ADR-145), so on a phone-sized
+/// surface this card starts below the fold — as it does for a learner.
+Future<void> openWeeklyReview(WidgetTester tester) async {
+  final card = find.text('Weekly Review');
+  await tester.scrollUntilVisible(card, 200,
+      scrollable: find.byType(Scrollable).first);
+  await tester.pumpAndSettle();
+  await tester.tap(card);
+  await tester.pumpAndSettle();
+}

@@ -296,11 +296,22 @@ public static class EventEndpoints
 /// dozen endpoints having to pass them on. Telemetry only: nothing is decided
 /// or authorised by it, and an old build that sends nothing leaves it empty.
 /// </remarks>
-public sealed record RequestOrigin(string? AppSessionId, string? AppVersion, string? Platform)
+/// <param name="UtcOffsetMinutes">
+/// How far ahead of UTC the phone's clock is, so "today" can be the learner's.
+/// The one part of this that anything is decided by, and only which calendar
+/// day a daily mission belongs to (ADR-145).
+/// </param>
+public sealed record RequestOrigin(string? AppSessionId, string? AppVersion, string? Platform, int? UtcOffsetMinutes = null)
 {
     public const string SessionHeader = "X-WordOS-Session";
     public const string VersionHeader = "X-WordOS-Version";
     public const string PlatformHeader = "X-WordOS-Platform";
+    public const string UtcOffsetHeader = "X-WordOS-Utc-Offset";
+
+    /// <summary>The offsets that exist on a map, in minutes: UTC−12 to UTC+14.</summary>
+    private static int? OffsetOf(string? header) =>
+        int.TryParse(header, System.Globalization.NumberStyles.AllowLeadingSign,
+            System.Globalization.CultureInfo.InvariantCulture, out var m) && m is >= -720 and <= 840 ? m : null;
 
     private static readonly AsyncLocal<RequestOrigin?> Ambient = new();
 
@@ -310,7 +321,8 @@ public sealed record RequestOrigin(string? AppSessionId, string? AppVersion, str
     {
         var headers = context.Request.Headers;
         string? Read(string name) => headers.TryGetValue(name, out var v) && v.ToString() is { Length: > 0 and <= 64 } s ? s : null;
-        Ambient.Value = new RequestOrigin(Read(SessionHeader), Read(VersionHeader), Read(PlatformHeader));
+        Ambient.Value = new RequestOrigin(Read(SessionHeader), Read(VersionHeader), Read(PlatformHeader),
+            OffsetOf(Read(UtcOffsetHeader)));
         return next(context);
     });
 }
