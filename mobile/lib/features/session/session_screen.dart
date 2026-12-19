@@ -128,7 +128,9 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   /// closing, and `ref` is gone by then.
   late final AnalyticsTracker _tracker;
 
-  /// How long the screen has been open — Learning Time is measured from it.
+  /// How long the lesson has been in front of the learner — Learning Time is
+  /// measured from it. Stopped while the app is in the background, with
+  /// [_itemClock]: a lesson left open over lunch was not an hour's study.
   final Stopwatch _screenClock = Stopwatch()..start();
 
   /// Time on the current question, from it appearing to the answer leaving.
@@ -136,6 +138,17 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
 
   /// When the Writing feedback appeared, to measure how long it was read.
   DateTime? _feedbackShownAt;
+
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onPause: () {
+      _screenClock.stop();
+      _itemClock.stop();
+    },
+    onResume: () {
+      _screenClock.start();
+      _itemClock.start();
+    },
+  );
 
   void _restartItemClock() => _itemClock
     ..reset()
@@ -160,6 +173,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     _speech = ref.read(speechServiceProvider);
     _mic = ref.read(speechRecognitionProvider);
     _tracker = ref.read(analyticsTrackerProvider);
+    _lifecycle; // Late, so reading it is what starts it listening.
     _start();
   }
 
@@ -174,6 +188,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     // backs out mid-turn should not be recorded, or talked at.
     _mic.cancel().ignore();
     _speech.stop().ignore();
+    _lifecycle.dispose();
     // How long the lesson was in front of the learner, and whether they left
     // it unfinished — the two things only this screen can see (ADR-125).
     if (_session != null) {
@@ -183,7 +198,11 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
           'remaining': _progress?.remaining ?? 0,
         });
       }
-      _track(ClientEvents.screenLeft, durationMs: _screenClock.elapsedMilliseconds);
+      _track(ClientEvents.screenLeft,
+          durationMs: _screenClock.elapsedMilliseconds,
+          // Builds before ADR-143 timed the background too; this says which
+          // kind of duration it is.
+          props: {'foregroundOnly': true});
     }
     unawaited(_tracker.flush());
     _freeText.dispose();

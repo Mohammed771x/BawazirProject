@@ -223,7 +223,7 @@ public class AdminIntelTests(PostgresFixture db) : IAsyncLifetime
         await using var context = db.CreateContext();
         var events = await context.AnalyticsEvents.Where(e => e.UserId == learnerId).ToListAsync();
 
-        var attempt = events.Single(e => e.Name == AnalyticsEventNames.AnswerSubmitted);
+        var attempt = events.Single(e => e.Name == AnalyticsEventNames.SkillAttemptSubmitted);
         Assert.Equal("fail", attempt.Result);
         Assert.Equal(1, attempt.Attempt);
         Assert.Equal(8400, attempt.DurationMs);

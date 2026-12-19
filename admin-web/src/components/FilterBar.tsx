@@ -1,7 +1,7 @@
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { useFilters } from '../lib/filters'
-import { SKILL_LABEL } from '../lib/format'
+import { formatDate, SKILL_LABEL } from '../lib/format'
 import { plusDays } from '../lib/product'
 
 const RANGES = [
@@ -55,6 +55,14 @@ export function FilterBar() {
         <option value="">كل الـCohorts</option>
         {(meta?.segments ?? []).filter((s) => s.key !== 'all').map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
       </select>
+      {/* Chosen on the funnel page, and in force on every page: shown wherever
+          they are, so no page is narrowed by something it does not say. */}
+      {([['platform', 'المنصة', filters.platform], ['version', 'الإصدار', filters.version],
+        ['cohort', 'أسبوع التسجيل', filters.cohort && formatDate(filters.cohort)]] as const).map(([k, label, v]) => v && (
+        <button key={k} className="badge brand" style={{ border: 0, cursor: 'pointer' }} onClick={() => set({ [k]: undefined })} aria-label={`إزالة فلتر ${label}`}>
+          {label}: {v === 'unknown' ? 'غير معروف' : v} <X size={12} />
+        </button>
+      ))}
       {active > 0 && (
         <button className="btn ghost sm" onClick={reset}><RotateCcw /> إعادة الضبط</button>
       )}

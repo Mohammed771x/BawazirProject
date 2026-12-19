@@ -297,6 +297,12 @@ public class WordOsDbContext(
             e.Property(x => x.Platform).HasMaxLength(16);
             e.Property(x => x.PropsJson).HasColumnType("jsonb");
 
+            // One event, one row, whoever repeats it (ADR-143). The default is
+            // for the minutes between this migration and the deploy, when the
+            // previous build is still inserting without one.
+            e.Property(x => x.EventId).HasDefaultValueSql("gen_random_uuid()").ValueGeneratedNever();
+            e.HasIndex(x => x.EventId).IsUnique();
+
             // A learner's timeline, and one event across everyone in a window.
             e.HasIndex(x => new { x.UserId, x.OccurredAt });
             e.HasIndex(x => new { x.Name, x.OccurredAt });

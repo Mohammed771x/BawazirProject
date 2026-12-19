@@ -54,6 +54,8 @@ public static class AdminIntelEndpoints
         group.MapGet("/behavior", BehaviorAsync);
         group.MapGet("/friction/{key}", FrictionAsync);
         group.MapGet("/retention", RetentionAsync);
+        group.MapGet("/funnel", FunnelAsync);
+        group.MapGet("/funnel/stopped", FunnelStoppedAsync);
         group.MapGet("/users", UsersAsync);
         group.MapGet("/users/attention", AttentionAsync);
         group.MapGet("/users/{id:guid}", UserAsync);
@@ -66,6 +68,7 @@ public static class AdminIntelEndpoints
         group.MapGet("/inquiries/{id:guid}", InquiryAsync);
         group.MapPost("/inquiries", AskAsync).RequireRateLimiting(RateLimitPolicies.Expensive);
         group.MapGet("/system", SystemAsync);
+        group.MapGet("/validation", ValidationAsync);
         group.MapGet("/audit", AuditTrailAsync);
 
         return app;
@@ -93,7 +96,8 @@ public static class AdminIntelEndpoints
             Days: int.TryParse(Q("days"), out var d) ? d : null,
             Level: Q("level"), Skill: Q("skill"), Interest: Q("interest"),
             Status: Q("status"), Segment: Q("segment"),
-            UserId: Guid.TryParse(Q("userId"), out var u) ? u : null);
+            UserId: Guid.TryParse(Q("userId"), out var u) ? u : null,
+            Platform: Q("platform"), Version: Q("version"), Cohort: Q("cohort"));
     }
 
     internal static object PeriodOf(IntelScope scope) => new
@@ -245,6 +249,7 @@ public static class AdminIntelEndpoints
         var privacy = PrivacyFor(principal);
 
         var sessions = scope.SessionsIn().Where(x => !x.IsPractice).ToList();
+        var learning = scope.LearningIn().ToList();
         var decisions = scope.Words.SelectMany(w => w.Events.Select(e => (w, e)))
             .Where(x => x.e.Skill == s && scope.Period.Contains(x.e.CreatedAt)
                         && x.e.Type is WordEventType.SkillPassed or WordEventType.SkillFailed)
@@ -270,7 +275,7 @@ public static class AdminIntelEndpoints
                 return new
                 {
                     level = s == SkillType.Spelling ? "—" : g.Key.ToWire(),
-                    sessions = g.Count(),
+                    sessions = g.Count(data.IsLearning),
                     firstAttemptAccuracy = IntelMetrics.Ratio(items.Count(i => i.FirstAttemptCorrect == true), items.Count(i => i.FirstAttemptCorrect != null)),
                     abandoned = g.Count(data.IsStale),
                 };
@@ -288,7 +293,7 @@ public static class AdminIntelEndpoints
                 date = day.ToString("yyyy-MM-dd"),
                 passed = decisions.Count(x => data.Day(x.e.CreatedAt) == day && x.e.Type == WordEventType.SkillPassed),
                 failed = failures.Count(x => data.Day(x.e.CreatedAt) == day),
-                sessions = sessions.Count(x => data.Day(x.StartedAt) == day),
+                sessions = learning.Count(x => data.Day(x.StartedAt) == day),
             });
         }
 
@@ -392,8 +397,7 @@ public static class AdminIntelEndpoints
                                                      && e.DurationMs < data.Options.ImmediateBackSeconds * 1000)),
             "hint_usage" => Of(events.Where(e => e.Name == AnalyticsEventNames.HintUsed)),
             "long_idle" => Of(events.Where(e => e.DurationMs > data.Options.LongIdleSeconds * 1000
-                                                && e.Name is AnalyticsEventNames.AnswerSubmitted or AnalyticsEventNames.WritingEvaluated
-                                                    or AnalyticsEventNames.SpeakingTurn)),
+                                                && e.Name == AnalyticsEventNames.SkillAttemptSubmitted)),
             "api_errors" => Of(events.Where(e => e.Name == AnalyticsEventNames.ApiError)),
             "empty_states" => Of(events.Where(e => e.Name == AnalyticsEventNames.EmptyStateShown)),
             "ai_errors" => (sessions.Where(s => s.UsedAiFallback).Select(s => s.Id).ToHashSet(),
@@ -514,6 +518,76 @@ public static class AdminIntelEndpoints
         });
     }
 
+    // ── The learning funnel (ADR-144) ────────────────────────────────────────
+
+    private static int? WindowOf(HttpRequest r) =>
+        int.TryParse(r.Query["window"], out var w) && w > 0 ? w : null;
+
+    private static async Task<IResult> FunnelAsync(
+        string? cohortBy, HttpRequest http, ClaimsPrincipal principal, WordOsDbContext db, WordOsConfiguration config,
+        IOptions<AdminIntelOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        if (Deny(principal) is { } denied) return denied;
+        var data = await LoadAsync(db, config, options, clock, ct);
+        var scope = new IntelScope(data, FilterFrom(http));
+        var funnel = new IntelFunnel(scope, WindowOf(http));
+
+        return Results.Ok(new
+        {
+            period = PeriodOf(scope),
+            windowDays = funnel.WindowDays,
+            minimumDaysToActive = funnel.MinimumDaysToActive,
+            inactiveDays = data.Options.InactiveDays,
+            skill = scope.Skill?.ToWire(),
+            students = funnel.Students(),
+            words = funnel.Words(),
+            wordLoss = funnel.WordLoss(),
+            bySkill = funnel.BySkill(),
+            times = funnel.Times(),
+            breakdowns = funnel.Breakdowns(),
+            cohorts = funnel.Cohorts(daily: cohortBy == "day"),
+            retentionWindowDays = config.SkillIntervalDays + 1,
+            // What the filters can be set to, from learners who exist.
+            platforms = data.Learners.Select(u => data.OriginOf(u.Id).Platform).Distinct().Order(),
+            versions = data.Learners.Select(u => data.OriginOf(u.Id).Version).Distinct().OrderDescending(),
+            weeks = data.Learners.Select(u => IntelDataset.WeekOf(data.Day(u.CreatedAt))).Distinct().OrderDescending()
+                .Take(52).Select(d => d.ToString("yyyy-MM-dd")),
+        });
+    }
+
+    /// <summary>Who, or which words, stopped just before a stage.</summary>
+    private static async Task<IResult> FunnelStoppedAsync(
+        string? kind, string? stage, HttpRequest http, ClaimsPrincipal principal, WordOsDbContext db, WordOsConfiguration config,
+        IOptions<AdminIntelOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        if (Deny(principal) is { } denied) return denied;
+        var data = await LoadAsync(db, config, options, clock, ct);
+        var funnel = new IntelFunnel(new IntelScope(data, FilterFrom(http)), WindowOf(http));
+        var privacy = PrivacyFor(principal);
+
+        if (kind == "word")
+        {
+            if (funnel.StoppedWords(stage ?? "") is not { } words) return Problems.NotFound("STAGE_NOT_FOUND", "No such stage.");
+            return Results.Ok(new
+            {
+                total = words.Count,
+                words = words.Take(data.Options.MaxListedUsers).Select(x => new
+                {
+                    id = x.Word.Id, text = x.Word.Text, meaning = x.Word.Meaning, addedAt = x.Word.AddedAt,
+                    currentSkill = x.Word.CurrentSkill?.ToWire(), reason = x.Why.Key, reasonLabel = x.Why.Label, lost = x.Why.Lost,
+                    userId = x.Word.UserId, userName = data.LearnerById(x.Word.UserId)?.DisplayName,
+                }),
+            });
+        }
+
+        if (funnel.StoppedStudents(stage ?? "") is not { } students) return Problems.NotFound("STAGE_NOT_FOUND", "No such stage.");
+        return Results.Ok(new
+        {
+            total = students.Count,
+            rows = students.Take(data.Options.MaxListedUsers).Select(x => UserRows.For(data, x.User, privacy, x.Why.Label)),
+        });
+    }
+
     // ── Users ────────────────────────────────────────────────────────────────
 
     private static async Task<IResult> UsersAsync(
@@ -599,7 +673,6 @@ public static class AdminIntelEndpoints
         var now = data.Now;
         var words = data.WordsOf(id);
         var kept = words.Where(w => w.State != WordState.Deleted).ToList();
-        var sessions = data.SessionsOf(id);
         var events = data.EventsOf(id);
         var scope = new IntelScope(data, new IntelFilter(UserId: id, Days: 3650));
 
@@ -615,7 +688,7 @@ public static class AdminIntelEndpoints
                 failed = wordEvents.Count(e => e.Type == WordEventType.SkillFailed),
                 mastered = wordEvents.Count(e => e.Type == WordEventType.BecameMature),
                 archived = wordEvents.Count(e => e.Type == WordEventType.Archived),
-                sessions = sessions.Count(s => s.StartedAt >= since && !s.IsPractice),
+                sessions = data.LearningOf(id).Count(l => l.StartedAt >= since),
             };
         }
 
@@ -764,11 +837,11 @@ public static class AdminIntelEndpoints
                 metrics = new List<Metric>
                 {
                     new("active_days", "متوسط أيام النشاط", Avg(u => data.ActiveDaysOf(u.Id).Count), "num"),
-                    new("sessions", "متوسط Sessions", Avg(u => data.SessionsOf(u.Id).Count(s => !s.IsPractice)), "num"),
+                    new("sessions", "متوسط جلسات التعلم", Avg(u => data.LearningOf(u.Id).Count), "num"),
                     new("words", "متوسط الكلمات", Avg(u => data.WordsOf(u.Id).Count(w => w.State != WordState.Deleted)), "num"),
                     new("mastered", "متوسط الكلمات المتقنة", Avg(u => data.WordsOf(u.Id).Count(w => w.MaturedAt != null)), "num"),
                     new("d7", "D7 Retention", IntelMetrics.RetentionAt(scope, 7, data.Now), "pct"),
-                    new("abandonment", "الانسحاب", IntelMetrics.Ratio(skills.Sum(s => s.Abandoned), skills.Sum(s => s.Sessions)), "pct"),
+                    new("abandonment", "الانسحاب", IntelMetrics.Ratio(skills.Sum(s => s.Abandoned), skills.Sum(s => s.Started)), "pct"),
                 },
                 skills = skills.Select(s => new { s.Skill, s.FirstAttemptAccuracy, s.PassRate, s.AbandonmentRate }),
             };
@@ -1037,6 +1110,15 @@ public static class AdminIntelEndpoints
                 role = a.role.ToWire(),
             }),
         });
+    }
+
+    private static async Task<IResult> ValidationAsync(
+        HttpRequest http, ClaimsPrincipal principal, WordOsDbContext db, WordOsConfiguration config,
+        IOptions<AdminIntelOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        if (Deny(principal) is { } denied) return denied;
+        var scope = new IntelScope(await LoadAsync(db, config, options, clock, ct), FilterFrom(http));
+        return Results.Ok(await EventValidation.RunAsync(db, scope, PeriodOf(scope), ct));
     }
 
     private static async Task<IResult> AuditTrailAsync(ClaimsPrincipal principal, WordOsDbContext db, CancellationToken ct)

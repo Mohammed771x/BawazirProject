@@ -34,7 +34,7 @@ function Body({ d }: { d: SkillDetail }) {
   const s = d.summary
   const p = d.previous
   const kpis: Kpi[] = [
-    { key: 'sessions', label: 'Sessions', value: s.sessions, previous: p.sessions, format: 'int' },
+    { key: 'sessions', label: 'جلسات التعلم', value: s.sessions, previous: p.sessions, format: 'int', hint: `من ${s.started} تمرينًا فُتح — الجلسة تُعد عند أول إجابة` },
     { key: 'fa', label: 'دقة المحاولة الأولى', value: s.firstAttemptAccuracy, previous: p.firstAttemptAccuracy, format: 'pct' },
     { key: 'pass', label: 'Pass Rate', value: s.passRate, previous: p.passRate, format: 'pct', hint: 'الكلمات التي اجتازت المهارة من كل الكلمات التي حُسم أمرها' },
     { key: 'abandonment', label: 'الانسحاب', value: s.abandonmentRate, previous: p.abandonmentRate, format: 'pct' },
@@ -77,7 +77,7 @@ function Body({ d }: { d: SkillDetail }) {
         </Card>
         <Card title="عند أي مستوى؟" subtitle="دقة المحاولة الأولى حسب مستوى المحتوى المستخدم">
           {d.byLevel.length === 0 ? <Empty /> : (
-            <ChartFrame labels={levelLabels} series={levelSeries} unit="pct" note={d.byLevel.map((x) => `${levelLabel(x.level)}: ${x.sessions} Sessions`).join(' · ')}>
+            <ChartFrame labels={levelLabels} series={levelSeries} unit="pct" note={d.byLevel.map((x) => `${levelLabel(x.level)}: ${x.sessions} جلسة`).join(' · ')}>
               <BarChart labels={levelLabels} series={levelSeries} unit="pct" />
             </ChartFrame>
           )}

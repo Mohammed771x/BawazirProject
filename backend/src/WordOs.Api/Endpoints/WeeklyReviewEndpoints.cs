@@ -2,11 +2,13 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using WordOs.Api.Admin;
 using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Review;
-using WordOs.Domain.Words;
 using WordOs.Domain.Users;
+using WordOs.Domain.Words;
 using WordOs.Infrastructure.Persistence;
 
 namespace WordOs.Api.Endpoints;
@@ -52,6 +54,7 @@ public static class WeeklyReviewEndpoints
         ClaimsPrincipal principal,
         WordOsDbContext db,
         WordOsConfiguration config,
+        IOptions<AdminIntelOptions> intel,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -108,6 +111,7 @@ public static class WeeklyReviewEndpoints
         var stale = await db.WeeklyReviews
             .Where(r => r.UserId == userId && !r.IsComplete)
             .ToListAsync(ct);
+        await EndReplacedAsync(db, stale, now, intel, ct);
         db.WeeklyReviews.RemoveRange(stale);
 
         var review = WeeklyReview.Start(userId.Value, periodStart, now);
@@ -154,6 +158,7 @@ public static class WeeklyReviewEndpoints
     private static async Task<IResult> StartPracticeAsync(
         ClaimsPrincipal principal,
         WordOsDbContext db,
+        IOptions<AdminIntelOptions> intel,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -173,9 +178,10 @@ public static class WeeklyReviewEndpoints
         var stale = await db.WeeklyReviews
             .Where(r => r.UserId == userId && !r.IsComplete && r.IsPractice)
             .ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        await EndReplacedAsync(db, stale, now, intel, ct);
         db.WeeklyReviews.RemoveRange(stale);
 
-        var now = clock.GetUtcNow();
         var practice = WeeklyReview.StartPractice(userId.Value, source, now);
         var random = Random.Shared;
         var meanings = words.Select(w => w.Meaning).ToList();
@@ -280,10 +286,17 @@ public static class WeeklyReviewEndpoints
         // Measurement, which is all R9 allows this review to write: the
         // analytics log is on the list of what it may touch (04-DATA-MODEL
         // invariant 6). The item keeps one flag; this keeps every attempt.
+        //
+        // Named by question and attempt, so a submission that arrives twice is
+        // stored once — the second copy is refused whole, below (ADR-143).
         ServerEvents.Add(db, review.UserId, AnalyticsEventNames.ReviewAnswered, now,
             sessionId: review.Id, wordId: item.WordId, attempt: item.Attempts,
             passed: isCorrect, durationMs: request.ElapsedMs,
-            props: new { practice = review.IsPractice, requeued });
+            props: new { practice = review.IsPractice, requeued },
+            eventId: AnalyticsEventId.From(AnalyticsEventNames.ReviewAnswered, review.Id, item.Id, item.Attempts));
+
+        if (review.Items.Sum(i => i.Attempts) == 1)
+            ServerEvents.LearningStarted(db, review.UserId, review.Id, null, "review", review.IsPractice, now);
 
         // Being reviewed is exposure. Rule R8: a priority signal, never a limit
         // and never a delete trigger.
@@ -319,7 +332,7 @@ public static class WeeklyReviewEndpoints
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        if (!await SessionEndpoints.SaveAttemptAsync(db, ct)) return SessionEndpoints.AlreadyAnswered();
 
         var next = review.Queue.FirstOrDefault();
 
@@ -338,6 +351,7 @@ public static class WeeklyReviewEndpoints
         Guid id,
         ClaimsPrincipal principal,
         WordOsDbContext db,
+        IOptions<AdminIntelOptions> intel,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -359,6 +373,9 @@ public static class WeeklyReviewEndpoints
         {
             var now = clock.GetUtcNow();
             review.Complete(now);
+            await ServerEvents.LearningEndedAsync(db, userId.Value, review.Id, null, "review",
+                review.IsPractice, "completed", review.StartedAt, now,
+                TimeSpan.FromMinutes(intel.Value.SessionTimeoutMinutes), ct);
             // A practice is not this week's review: logging it as one would
             // tell the reminders the challenge was done (ADR-120).
             if (!review.IsPractice)
@@ -366,6 +383,9 @@ public static class WeeklyReviewEndpoints
                 db.ActivityEvents.Add(ActivityEvent.Record(
                     userId.Value, ActivityType.ReviewCompleted, now,
                     entityId: review.Id));
+                await ServerEvents.AddOnceAsync(db, userId.Value, AnalyticsEventNames.ReviewCompleted, review.Id,
+                    now, ct, sessionId: review.Id,
+                    props: new { words = review.TotalWords, firstPassCorrect = review.FirstPassCorrect });
             }
         }
 
@@ -383,6 +403,18 @@ public static class WeeklyReviewEndpoints
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    /// <summary>A half-done review a new one takes the place of ended there.</summary>
+    private static async Task EndReplacedAsync(
+        WordOsDbContext db, IEnumerable<WeeklyReview> replaced, DateTimeOffset now,
+        IOptions<AdminIntelOptions> intel, CancellationToken ct)
+    {
+        foreach (var r in replaced)
+        {
+            await ServerEvents.LearningEndedAsync(db, r.UserId, r.Id, null, "review", r.IsPractice,
+                "replaced", r.StartedAt, now, TimeSpan.FromMinutes(intel.Value.SessionTimeoutMinutes), ct);
+        }
+    }
 
     private static object ToItem(WeeklyReviewItem item) => new
     {

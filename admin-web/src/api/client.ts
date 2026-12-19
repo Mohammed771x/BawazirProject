@@ -2,7 +2,7 @@ import type {
   AiConversation, AiMessage, AttentionGroups, AuditItem, Behavior, ChangeDetail, DayDetail, ChangeInput, ChangeRow, CohortSide, DecisionDetail,
   DecisionInput, DecisionRow, Definitions, FeedbackPage, Filters, FrictionDetail,
   InquirySummary, Investigation, Learning, Meta, NotificationsPage, Overview, Retention, Session, SkillDetail,
-  SystemInfo, TimelineEvent, User360, UsersList,
+  SystemInfo, EventValidation, FunnelReport, StoppedWord, UserRow, TimelineEvent, User360, UsersList,
 } from './types'
 
 /**
@@ -13,6 +13,9 @@ import type {
  * Pages depend on this interface only — the same split the Flutter app uses
  * (`WordOsApi` / `MockWordOsApi`).
  */
+/** How the funnel measures: the first `window` days, and cohorts by week or day. */
+export interface FunnelQuery { window?: number; cohortBy?: 'week' | 'day' }
+
 export interface AdminApi {
   login(email: string, password: string): Promise<Session>
   logout(): Promise<void>
@@ -23,6 +26,9 @@ export interface AdminApi {
   behavior(f: Filters): Promise<Behavior>
   friction(key: string, f: Filters): Promise<FrictionDetail>
   retention(f: Filters): Promise<Retention>
+  funnel(f: Filters, q?: FunnelQuery): Promise<FunnelReport>
+  stoppedStudents(stage: string, f: Filters, q?: FunnelQuery): Promise<{ total: number; rows: UserRow[] }>
+  stoppedWords(stage: string, f: Filters, q?: FunnelQuery): Promise<{ total: number; words: StoppedWord[] }>
   users(f: Filters & { q?: string; sort?: string }): Promise<UsersList>
   attention(f: Filters): Promise<AttentionGroups>
   user(id: string): Promise<User360>
@@ -58,6 +64,7 @@ export interface AdminApi {
   aiDelete(id: string): Promise<void>
   aiSaveInvestigation(messageId: string): Promise<{ id: string }>
   system(): Promise<SystemInfo>
+  validation(days: number): Promise<EventValidation>
   audit(): Promise<{ items: AuditItem[] }>
 }
 
@@ -219,6 +226,11 @@ export class HttpAdminApi implements AdminApi {
   friction = (key: string, f: Filters) =>
     this.request<FrictionDetail>(`/admin/intel/friction/${key}${query({ ...f })}`)
   retention = (f: Filters) => this.request<Retention>(`/admin/intel/retention${query({ ...f })}`)
+  funnel = (f: Filters, q: FunnelQuery = {}) => this.request<FunnelReport>(`/admin/intel/funnel${query({ ...f, ...q })}`)
+  stoppedStudents = (stage: string, f: Filters, q: FunnelQuery = {}) =>
+    this.request<{ total: number; rows: UserRow[] }>(`/admin/intel/funnel/stopped${query({ ...f, ...q, stage })}`)
+  stoppedWords = (stage: string, f: Filters, q: FunnelQuery = {}) =>
+    this.request<{ total: number; words: StoppedWord[] }>(`/admin/intel/funnel/stopped${query({ ...f, ...q, stage, kind: 'word' })}`)
   users = (f: Filters & { q?: string; sort?: string }) =>
     this.request<UsersList>(`/admin/intel/users${query({ ...f })}`)
   attention = (f: Filters) => this.request<AttentionGroups>(`/admin/intel/users/attention${query({ ...f })}`)
@@ -290,6 +302,7 @@ export class HttpAdminApi implements AdminApi {
   aiSaveInvestigation = (messageId: string) =>
     this.request<{ id: string }>(`/admin/intel/ai/messages/${messageId}/investigation`, { method: 'POST' })
   system = () => this.request<SystemInfo>('/admin/intel/system')
+  validation = (days: number) => this.request<EventValidation>(`/admin/intel/validation?days=${days}`)
   audit = () => this.request<{ items: AuditItem[] }>('/admin/intel/audit')
 
   hasSession = () => this.session !== null

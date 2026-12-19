@@ -80,7 +80,7 @@ function Friction({ items }: { items: FrictionItem[] }) {
 function Time({ data }: { data: Behavior }) {
   const t = data.time
   const sessLabels = t.sessionDistribution.map((b) => b.label)
-  const sessSeries = [{ name: 'Sessions', values: t.sessionDistribution.map((b) => b.count), color: seriesColor(0) }]
+  const sessSeries = [{ name: 'تمارين', values: t.sessionDistribution.map((b) => b.count), color: seriesColor(0) }]
   const ansLabels = t.answerDistribution.map((b) => b.label)
   const ansSeries = [{ name: 'إجابات', values: t.answerDistribution.map((b) => b.count), color: seriesColor(0) }]
   const learning = t.metrics.find((m) => m.key === 'learning_time')?.value ?? null
@@ -104,7 +104,7 @@ function Time({ data }: { data: Behavior }) {
         )}
       </Card>
       <div className="grid g-2">
-        <Card title="توزيع مدة الـSessions" subtitle="التوزيع لا المتوسط — Sessions المكتملة خلال ساعة">
+        <Card title="توزيع مدة التمارين" subtitle="التوزيع لا المتوسط — التمارين المكتملة خلال ساعة">
           <ChartFrame labels={sessLabels} series={sessSeries} unit="int"><BarChart labels={sessLabels} series={sessSeries} /></ChartFrame>
         </Card>
         <Card title="الوقت لكل إجابة" subtitle="من ظهور السؤال إلى إرسال الإجابة">
@@ -187,7 +187,7 @@ export function FrictionPage() {
 function FrictionBody({ d }: { d: FrictionDetail }) {
   const total = d.outcome.completed + d.outcome.open + d.outcome.abandoned
   const dayLabels = d.byDay.map((x) => x.date.slice(5))
-  const daySeries = [{ name: 'Sessions متأثرة', values: d.byDay.map((x) => x.sessions), color: seriesColor(0) }]
+  const daySeries = [{ name: 'تمارين متأثرة', values: d.byDay.map((x) => x.sessions), color: seriesColor(0) }]
   return (
     <>
       <div className="page-head">

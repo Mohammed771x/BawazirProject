@@ -15,6 +15,11 @@ export interface Filters {
   status?: string
   segment?: string
   userId?: string
+  /** The platform and version a learner was first seen on (ADR-144). */
+  platform?: string
+  version?: string
+  /** Any day of a registration week; replaces the date range on the funnel. */
+  cohort?: string
 }
 
 export interface Period {
@@ -62,7 +67,10 @@ export interface FunnelStage {
 
 export interface SkillSummary {
   skill: Skill
+  /** Learning sessions: something was answered. */
   sessions: number
+  /** Exercises opened, answered or not. */
+  started: number
   completed: number
   abandoned: number
   practice: number
@@ -96,6 +104,57 @@ export interface Lifecycle {
   overdue: number
   byStage: StageCount[]
   trend: { date: string; added: number; passed: number; activated: number }[]
+}
+
+// ── The learning funnel (ADR-144) ───────────────────────────────────────────
+
+/** `lost` false: still active, waiting out a gap, or arrived after the window. */
+export interface StopReason { key: string; label: string; count: number; lost: boolean }
+
+export interface FunnelRow {
+  key: string; label: string; hint: string; count: number
+  conversion: number | null; dropOff: number | null; share: number | null; missing: number; lost: number
+  avgFromStartMs: number | null; medianFromStartMs: number | null; avgFromPreviousMs: number | null; medianFromPreviousMs: number | null
+  timeSample: number; reasons: StopReason[]
+}
+
+export interface WorstStep { from: string; fromLabel: string; to: string; toLabel: string; lost: number; reached: number; lossRate: number }
+export interface FunnelResult { population: number; tooRecent: number; stages: FunnelRow[]; mostLost: WorstStep | null; steepest: WorstStep | null }
+export interface StageTime { key: string; label: string; level: 'student' | 'word' | 'skill_gap'; sample: number; avgMs: number | null; medianMs: number | null; p90Ms: number | null; hint: string }
+export interface SkillStep {
+  skill: Skill; position: number; arrived: number; started: number; passed: number; students: number
+  startRate: number | null; passRate: number | null; dropOff: number | null; lost: number
+  medianToStartMs: number | null; medianToPassMs: number | null; reasons: StopReason[]
+}
+export interface Breakdown { key: string; label: string; note: string; rows: { value: string; label: string; size: number; counts: number[]; reached: number | null; mostLost: WorstStep | null }[] }
+export interface Share { count: number; of: number; rate: number | null }
+export interface CohortPerformance {
+  cohort: string; until: string; size: number; measured: number; open: boolean
+  firstWord: Share; firstPractice: Share; firstSkill: Share; firstActive: Share; d1: Share; d7: Share; d30: Share
+}
+
+export interface FunnelReport {
+  period: Period
+  windowDays: number | null
+  minimumDaysToActive: number
+  inactiveDays: number
+  skill: Skill | null
+  students: FunnelResult
+  words: FunnelResult
+  wordLoss: StopReason[]
+  bySkill: SkillStep[]
+  times: StageTime[]
+  breakdowns: Breakdown[]
+  cohorts: CohortPerformance[]
+  retentionWindowDays: number
+  platforms: string[]
+  versions: string[]
+  weeks: string[]
+}
+
+export interface StoppedWord {
+  id: string; text: string; meaning: string; addedAt: string; currentSkill: Skill | null
+  reason: string; reasonLabel: string; lost: boolean; userId: string; userName: string | null
 }
 
 export interface Signal {
@@ -622,6 +681,17 @@ export interface SystemInfo {
   admins: { name: string; email: string; role: string }[]
 }
 
+/** The event log checked against itself and its sources (ADR-143). */
+export interface EventValidation {
+  period: Period
+  sessionTimeoutMinutes: number
+  events: number
+  checks: { key: string; label: string; status: 'ok' | 'info' | 'warn' | 'fail'; count: number; meaning: string; examples: string[] }[]
+  comparison: { key: string; label: string; format: Format; before: number; after: number; prevBefore: number; prevAfter: number; why: string }[]
+  echoesByVersion: { version: string | null; platform: string | null; count: number; users: number }[]
+  echoesByUser: { id: string; name: string | null; count: number }[]
+}
+
 export interface AuditItem {
   id: number
   action: string
@@ -645,12 +715,12 @@ export interface DayDetail {
   phoneReported: boolean
   summary: {
     appOpens: number | null; appSessions: number | null; appMs: number | null; learningMs: number | null
-    sessions: number; practice: number; completed: number; abandoned: number; questions: number; attempts: number
+    sessions: number; started: number; practice: number; completed: number; abandoned: number; questions: number; attempts: number
     firstAttemptAccuracy: number | null; passed: number; failed: number; wordsAdded: number; enteredActive: number
     reviews: number; translations: number; replays: number; hints: number; notificationsOpened: number
   }
   skills: {
-    skill: Skill; sessions: number; practice: number; completed: number; abandoned: number; learningMs: number | null
+    skill: Skill; sessions: number; started: number; practice: number; completed: number; abandoned: number; learningMs: number | null
     questions: number; attempts: number; firstAttemptAccuracy: number | null; passed: number; failed: number; levels: string[]
   }[]
   wordsAdded: { id: string; text: string; deleted: boolean }[]

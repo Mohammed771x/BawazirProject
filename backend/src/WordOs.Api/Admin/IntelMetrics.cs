@@ -22,7 +22,10 @@ public sealed record FunnelStage(string Key, string Label, string Hint, int Coun
 
 public sealed record SkillSummary(
     string Skill,
+    /// <summary>Learning sessions: exercises something was answered in.</summary>
     int Sessions,
+    /// <summary>Exercises opened, answered or not — what abandonment is a share of.</summary>
+    int Started,
     int Completed,
     int Abandoned,
     int Practice,
@@ -133,28 +136,6 @@ public static class IntelMetrics
 
     public static string Wire(SkillType s) => s.ToWire();
 
-    // ── Learning time ────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// How long a session was actually worked on.
-    /// </summary>
-    /// <remarks>
-    /// The phone's screen time when it reported any — that is time with the
-    /// lesson in front of the learner, and survives resuming. Otherwise the
-    /// wall-clock duration of a session finished within the cap. Otherwise
-    /// unknown, and left out rather than guessed.
-    /// </remarks>
-    public static double? LearningMs(IntelDataset data, SkillSession s, ILookup<Guid?, AnalyticsEvent> screenTime)
-    {
-        var screen = screenTime[s.Id].Sum(e => (double)(e.DurationMs ?? 0));
-        if (screen > 0) return screen;
-        return data.DurationMs(s);
-    }
-
-    public static ILookup<Guid?, AnalyticsEvent> ScreenTime(IEnumerable<AnalyticsEvent> events) =>
-        events.Where(e => e.Name == AnalyticsEventNames.ScreenLeft && e.SessionId is not null)
-            .ToLookup(e => e.SessionId);
-
     // ── Overview ─────────────────────────────────────────────────────────────
 
     public static IReadOnlyList<Kpi> Health(IntelScope scope)
@@ -172,12 +153,12 @@ public static class IntelMetrics
             return prev ? p.PrevContains(t) : p.Contains(t);
         }));
 
-        var screen = ScreenTime(scope.Events);
-        double Minutes(bool prev) => scope.SessionsIn(previous: prev)
-            .Select(s => LearningMs(data, s, screen)).OfType<double>().Sum() / 60_000;
+        double Minutes(bool prev) => LearningMinutes(scope, prev);
 
-        var sessions = scope.SessionsIn().Count(s => !s.IsPractice);
-        var prevSessions = scope.SessionsIn(previous: true).Count(s => !s.IsPractice);
+        var sessions = scope.LearningIn().Count();
+        var prevSessions = scope.LearningIn(previous: true).Count();
+        var app = scope.AppUse();
+        var prevApp = scope.AppUse(previous: true);
 
         return
         [
@@ -196,23 +177,28 @@ public static class IntelMetrics
                 "آخر 30 يومًا، مقارنة بالثلاثين التي قبلها"),
             new("active_days", "Active Days", ActiveDays(false), ActiveDays(true), "int",
                 "مجموع الأيام التي نشط فيها كل مستخدم خلال الفترة"),
-            new("sessions", "Sessions", sessions, prevSessions, "int",
-                "تمارين المهارات التي بدأت خلال الفترة (دون التدريب الحر)"),
+            new("app_sessions", "جلسات التطبيق", app.Sessions, prevApp.Sessions, "int",
+                "زيارات التطبيق كما رآها الهاتف — لا تعني أن المستخدم تعلم"),
+            new("sessions", "جلسات التعلم", sessions, prevSessions, "int",
+                "تمارين ومراجعات أجاب فيها المتعلم عن سؤال واحد على الأقل (دون التدريب الحر)"),
             new("learning_time", "وقت التعلم", Math.Round(Minutes(false), 1), Math.Round(Minutes(true), 1), "min",
-                "وقت الشاشة داخل التمارين، أو مدة التمرين المكتمل عند غيابه"),
+                "الوقت داخل جلسات التعلم والتطبيق على الشاشة"),
             new("retention_d7", "Retention D7", RetentionAt(scope, 7, p.To), RetentionAt(scope, 7, p.PrevTo), "pct",
                 "من سجلوا قبل 7 أيام على الأقل وعادوا في اليوم السابع أو بعده"),
         ];
     }
+
+    /// <summary>Minutes inside the period's learning sessions; the one figure every page shows.</summary>
+    public static double LearningMinutes(IntelScope scope, bool previous = false) =>
+        scope.LearningIn(previous).Select(l => scope.Data.LearningMs(l.Id)).OfType<double>().Sum() / 60_000;
 
     public static IReadOnlyList<DayPoint> Engagement(IntelScope scope)
     {
         var data = scope.Data;
         var first = data.Day(scope.Period.From);
         var last = data.Day(scope.Period.To.AddTicks(-1));
-        var screen = ScreenTime(scope.Events);
 
-        var sessionsByDay = scope.SessionsIn().Where(s => !s.IsPractice).ToLookup(s => data.Day(s.StartedAt));
+        var sessionsByDay = scope.LearningIn().ToLookup(l => data.Day(l.StartedAt));
         var activeByDay = scope.Learners
             .SelectMany(u => data.ActiveDaysOf(u.Id).Select(d => (d, u.Id)))
             .ToLookup(x => x.d);
@@ -225,35 +211,18 @@ public static class IntelMetrics
                 d.ToString("yyyy-MM-dd"),
                 activeByDay[d].Count(),
                 sessionsByDay[d].Count(),
-                Math.Round(sessionsByDay[d].Select(s => LearningMs(data, s, screen)).OfType<double>().Sum() / 60_000, 1),
+                Math.Round(sessionsByDay[d].Select(l => data.LearningMs(l.Id)).OfType<double>().Sum() / 60_000, 1),
                 joinedByDay[d].Count()));
         }
         return points;
     }
 
+    /// <summary>The activation funnel in brief, for the Overview and the investigator.</summary>
+    /// <remarks>The funnel page's own figures, with no measurement window.</remarks>
     public static IReadOnlyList<FunnelStage> FunnelFor(IntelScope scope)
     {
-        // The learners who joined in the period: a funnel over everyone ever
-        // registered mixes last year's cohort with yesterday's.
-        var cohort = scope.Learners.Where(u => scope.Period.Contains(u.CreatedAt)).ToList();
-        var stages = new List<FunnelStage>();
-        int? previous = null;
-
-        // Sequential: a stage counts a learner only if they reached every
-        // stage before it too. The stages are not nested by nature — a word
-        // can be added before onboarding finishes — and a funnel whose second
-        // bar is shorter than its third has no drop-off to read.
-        var remaining = cohort;
-        foreach (var (key, label, hint) in Funnel.Stages)
-        {
-            remaining = remaining.Where(u => Funnel.Reached(scope.Data, u, key)).ToList();
-            var count = remaining.Count;
-            stages.Add(new FunnelStage(key, label, hint, count,
-                Ratio(count, cohort.Count),
-                previous is > 0 ? 1 - (double)count / previous.Value : null));
-            previous = count;
-        }
-        return stages;
+        var result = new IntelFunnel(scope, windowDays: null).Students();
+        return result.Stages.Select(s => new FunnelStage(s.Key, s.Label, s.Hint, s.Count, s.Share, s.DropOff)).ToList();
     }
 
     public static Lifecycle LifecycleFor(IntelScope scope)
@@ -312,7 +281,8 @@ public static class IntelMetrics
         var sessions = scope.Sessions.Where(s => s.Skill == skill && In(s.StartedAt)).ToList();
         var real = sessions.Where(s => !s.IsPractice).ToList();
         var abandonedEvents = scope.Events.Count(e => e.Name == AnalyticsEventNames.SessionAbandoned
-                                                      && e.Skill == skill && In(e.OccurredAt));
+                                                      && e.Skill == skill && In(e.OccurredAt)
+                                                      && Prop<bool?>(e, "practice") != true);
         var abandoned = abandonedEvents + real.Count(data.IsStale);
         var started = real.Count + abandonedEvents;
 
@@ -331,14 +301,14 @@ public static class IntelMetrics
         var durations = real.Select(data.DurationMs).OfType<double>().ToList();
         var answerTimes = scope.Events
             .Where(e => e.Skill == skill && In(e.OccurredAt) && e.DurationMs is not null
-                        && e.Name is AnalyticsEventNames.AnswerSubmitted
-                            or AnalyticsEventNames.WritingEvaluated
-                            or AnalyticsEventNames.SpeakingTurn)
+                        && e.Name == AnalyticsEventNames.SkillAttemptSubmitted)
             .Select(e => (double)e.DurationMs!.Value);
 
         return new SkillSummary(
             Wire(skill),
-            Sessions: started,
+            Sessions: scope.Data.LearningSessions.Count(l => !l.IsPractice && l.Skill == skill
+                && scope.Ids.Contains(l.UserId) && In(l.StartedAt)),
+            Started: started,
             Completed: real.Count(s => s.IsComplete),
             Abandoned: abandoned,
             Practice: sessions.Count(s => s.IsPractice),
@@ -538,7 +508,7 @@ public static class IntelMetrics
             {
                 var hints = events.Where(e => e.Name == AnalyticsEventNames.HintUsed && e.SessionId != null)
                     .Select(e => (e.SessionId, e.WordId)).ToHashSet();
-                var fails = events.Where(e => e.Name == AnalyticsEventNames.AnswerSubmitted
+                var fails = events.Where(e => e.Name == AnalyticsEventNames.SkillAttemptSubmitted
                                               && e.Skill == SkillType.Spelling && e.Result == "fail").ToList();
                 if (fails.Count > 0)
                 {
@@ -587,7 +557,7 @@ public static class IntelMetrics
         var completed = sessions.Count(s => s.IsComplete);
         var levelChanges = scope.LevelChanges.Count(l => l.Skill == skill && p.Contains(l.CreatedAt)
                                                         && l.ChangeType == LevelChangeType.UserManualChange);
-        var answerMs = Median(events.Where(e => e.DurationMs != null && e.Name == AnalyticsEventNames.AnswerSubmitted)
+        var answerMs = Median(events.Where(e => e.DurationMs != null && e.Name == AnalyticsEventNames.SkillAttemptSubmitted)
             .Select(e => (double)e.DurationMs!.Value));
         var common = new List<Metric>
         {
@@ -605,12 +575,12 @@ public static class IntelMetrics
                 return
                 [
                     new("translation_opens", "فتح الترجمة", opens.Count, "int"),
-                    new("translations_per_session", "ترجمات لكل Session", Ratio(opens.Count, sessions.Count), "num"),
+                    new("translations_per_session", "ترجمات لكل تمرين", Ratio(opens.Count, sessions.Count), "num"),
                     new("words_translated", "كلمات مختلفة تُرجمت",
                         opens.Select(e => Prop<string>(e, "word")?.ToLowerInvariant()).Where(w => w != null).Distinct().Count(), "int"),
                     new("translation_ratio", "Translation ratio", Ratio(opens.Count, glossary), "pct",
                         "الترجمات المفتوحة نسبةً إلى الكلمات القابلة للترجمة في النصوص"),
-                    new("sessions_with_translation", "Sessions فيها ترجمة", Ratio(withOpen, sessions.Count), "pct"),
+                    new("sessions_with_translation", "تمارين فيها ترجمة", Ratio(withOpen, sessions.Count), "pct"),
                     .. common,
                     new("questions_answered", "أسئلة أُجيب عنها", sessions.SelectMany(s => s.Items).Count(i => i.Attempts > 0), "int"),
                     new("median_answer", "وقت الإجابة (وسيط)", answerMs, "ms"),
@@ -625,7 +595,7 @@ public static class IntelMetrics
                 [
                     new("audio_plays", "تشغيل الصوت", plays, "int"),
                     new("audio_replays", "إعادة التشغيل", replays, "int"),
-                    new("replays_per_session", "إعادات لكل Session", Ratio(replays, sessions.Count), "num"),
+                    new("replays_per_session", "إعادات لكل تمرين", Ratio(replays, sessions.Count), "num"),
                     new("audio_completion", "اكتمال الاستماع", Ratio(N(AnalyticsEventNames.AudioCompleted), plays + replays), "pct",
                         "مرات الوصول إلى نهاية المقطع من كل تشغيل"),
                     new("pauses", "الإيقاف المؤقت", N(AnalyticsEventNames.AudioPaused), "int"),
@@ -669,7 +639,7 @@ public static class IntelMetrics
 
             default:
             {
-                var answers = events.Where(e => e.Name == AnalyticsEventNames.AnswerSubmitted).ToList();
+                var answers = events.Where(e => e.Name == AnalyticsEventNames.SkillAttemptSubmitted).ToList();
                 var items = sessions.SelectMany(s => s.Items).Where(i => i.Attempts > 0).ToList();
                 return
                 [
@@ -781,33 +751,29 @@ public static class IntelMetrics
         var data = scope.Data;
         var sessions = scope.SessionsIn().Where(s => !s.IsPractice).ToList();
         var durations = sessions.Select(data.DurationMs).OfType<double>().ToList();
-        var screen = ScreenTime(scope.Events);
-        var learningMs = sessions.Select(s => LearningMs(data, s, screen)).OfType<double>().Sum();
+        var learningMs = LearningMinutes(scope) * 60_000;
         var events = scope.Events.Where(e => scope.Period.Contains(e.OccurredAt)).ToList();
 
-        var appMs = events.Where(e => e.Name == AnalyticsEventNames.AppBackgrounded)
-            .Sum(e => (double)(e.DurationMs ?? 0));
+        var app = scope.AppUse();
+        var visit = TimeSpan.FromMinutes(data.Options.SessionTimeoutMinutes);
 
-        var answers = events.Where(e => e.DurationMs != null && e.Name is AnalyticsEventNames.AnswerSubmitted
-            or AnalyticsEventNames.WritingEvaluated or AnalyticsEventNames.SpeakingTurn).ToList();
+        var answers = events.Where(e => e.DurationMs != null && e.Name == AnalyticsEventNames.SkillAttemptSubmitted).ToList();
 
         var firstAnswer = sessions.Select(s =>
             {
-                var first = events.Where(e => e.SessionId == s.Id && e.Name is AnalyticsEventNames.AnswerSubmitted
-                        or AnalyticsEventNames.WritingEvaluated or AnalyticsEventNames.SpeakingTurn)
+                var first = events.Where(e => e.SessionId == s.Id && e.Name == AnalyticsEventNames.SkillAttemptSubmitted)
                     .OrderBy(e => e.OccurredAt).FirstOrDefault();
                 return first is null ? (double?)null : (first.OccurredAt - s.StartedAt).TotalMilliseconds;
             })
-            .OfType<double>().Where(v => v >= 0 && v < 30 * 60_000).ToList();
+            .OfType<double>().Where(v => v >= 0 && v < visit.TotalMilliseconds).ToList();
 
-        var opens = events.Where(e => e.Name == AnalyticsEventNames.AppOpened).ToList();
-        var toLearning = opens.Select(o =>
-            {
-                var next = scope.Sessions.Where(s => s.UserId == o.UserId && s.StartedAt >= o.OccurredAt
-                                                     && s.StartedAt - o.OccurredAt < TimeSpan.FromMinutes(30))
-                    .OrderBy(s => s.StartedAt).FirstOrDefault();
-                return next is null ? (double?)null : (next.StartedAt - o.OccurredAt).TotalMilliseconds;
-            })
+        // From arriving to the first exercise of that visit: one answer per
+        // visit, however often the learner left it and came back.
+        var toLearning = scope.Learners.SelectMany(u => data.UsageOf(u.Id).Sessions
+                .Where(v => v.Phone && scope.Period.Contains(v.From))
+                .Select(v => data.SessionsOf(u.Id)
+                    .Where(s => s.StartedAt >= v.From && s.StartedAt <= v.To)
+                    .Select(s => (double?)(s.StartedAt - v.From).TotalMilliseconds).Min()))
             .OfType<double>().ToList();
 
         var perWord = sessions.Where(s => s.IsComplete && data.DurationMs(s) is not null)
@@ -822,10 +788,11 @@ public static class IntelMetrics
         {
             metrics = new List<Metric>
             {
-                new("avg_session", "متوسط مدة الـSession", Mean(durations), "ms", "Sessions المكتملة خلال ساعة"),
-                new("median_session", "وسيط مدة الـSession", Median(durations), "ms"),
+                new("avg_session", "متوسط مدة التمرين", Mean(durations), "ms", "التمارين المكتملة خلال ساعة"),
+                new("median_session", "وسيط مدة التمرين", Median(durations), "ms"),
                 new("learning_time", "وقت التعلم الفعلي", learningMs, "ms", "داخل التمارين فقط"),
-                new("app_time", "وقت التطبيق", appMs > 0 ? appMs : null, "ms", "كل الوقت والتطبيق مفتوح — من الهاتف"),
+                new("app_time", "وقت التطبيق", app.OnScreenMs > 0 ? app.OnScreenMs : null, "ms", "كل الوقت والتطبيق على الشاشة — من الهاتف"),
+                new("app_sessions", "جلسات التطبيق", app.Sessions, "int", $"زيارات يفصل بينها {data.Options.SessionTimeoutMinutes} دقيقة بلا نشاط"),
                 new("time_per_question", "الوقت لكل سؤال (وسيط)", Median(answers.Select(a => (double)a.DurationMs!.Value)), "ms"),
                 new("time_per_word", "الوقت لكل كلمة (وسيط)", Median(perWord), "ms"),
                 new("time_to_learning", "من فتح التطبيق إلى بدء التعلم", Median(toLearning), "ms"),
@@ -892,9 +859,7 @@ public static class IntelMetrics
         var today = data.Day(data.Now);
         var rows = new List<CohortRow>();
 
-        // Weeks start on Saturday, the start of the working week the audience
-        // keeps (ADR-052's same reasoning as the fixed offset).
-        var thisWeek = today.AddDays(-(((int)today.DayOfWeek + 1) % 7));
+        var thisWeek = IntelDataset.WeekOf(today);
 
         for (var w = weeks - 1; w >= 0; w--)
         {
@@ -1104,13 +1069,13 @@ public static class IntelMetrics
             .GroupBy(e => (e.UserId, e.SessionId)).Where(g => g.Count() >= o.ReplayStruggle)
             .Select(g => g.Key.UserId).Distinct().Count();
         items.Add(new("listening_replay", "إعادة تشغيل الصوت في Listening",
-            "متوسط إعادات التشغيل لكل Session — المرتفع يعني أن الصوت سريع أو صعب",
+            "متوسط إعادات التشغيل لكل تمرين — المرتفع يعني أن الصوت سريع أو صعب",
             "LISTENING", replay, "num", PerSession(prevEvents, AnalyticsEventNames.AudioReplayed, prevSessions, SkillType.Listening),
             struggling, Severity(replay, 2, 4), "content"));
 
         var translations = PerSession(events, AnalyticsEventNames.TranslationOpened, sessions, SkillType.Reading);
         items.Add(new("reading_translation", "تكرار فتح الترجمة في Reading",
-            "ترجمات مفتوحة لكل Session — المرتفع يعني أن مستوى النص أعلى من المتعلم",
+            "ترجمات مفتوحة لكل تمرين — المرتفع يعني أن مستوى النص أعلى من المتعلم",
             "READING", translations, "num",
             PerSession(prevEvents, AnalyticsEventNames.TranslationOpened, prevSessions, SkillType.Reading),
             UsersWhere(e => e.Name == AnalyticsEventNames.TranslationOpened), Severity(translations, 4, 8), "content"));
@@ -1127,7 +1092,7 @@ public static class IntelMetrics
             // rate is only judged once there are enough sessions behind it.
             items.Add(new($"abandon_{skill.ToWire().ToLowerInvariant()}", $"الانسحاب من {skill}",
                 "تمارين بدأت ولم تكتمل", Wire(skill), summary.AbandonmentRate, "pct", prev.AbandonmentRate,
-                affected, summary.Sessions >= o.MinimumSample * 2 ? Severity(summary.AbandonmentRate, 0.25, 0.45) : "low", "ux"));
+                affected, summary.Started >= o.MinimumSample * 2 ? Severity(summary.AbandonmentRate, 0.25, 0.45) : "low", "ux"));
         }
 
         var exits = events.Count(e => e.Name == AnalyticsEventNames.ExerciseExited);
@@ -1154,8 +1119,7 @@ public static class IntelMetrics
             sessions.Where(s => s.Items.Any(i => i.Attempts > 1)).Select(s => s.UserId).Distinct().Count(),
             Severity(retry, 0.3, 0.5), "learning"));
 
-        var idle = events.Where(e => e.DurationMs > o.LongIdleSeconds * 1000 && e.Name is AnalyticsEventNames.AnswerSubmitted
-            or AnalyticsEventNames.WritingEvaluated or AnalyticsEventNames.SpeakingTurn).ToList();
+        var idle = events.Where(e => e.DurationMs > o.LongIdleSeconds * 1000 && e.Name == AnalyticsEventNames.SkillAttemptSubmitted).ToList();
         items.Add(new("long_idle", "توقف طويل قبل الإجابة", $"إجابات استغرقت أكثر من {o.LongIdleSeconds / 60} دقيقة",
             null, idle.Count, "int", null, idle.Select(e => e.UserId).Distinct().Count(),
             Severity(Ratio(idle.Count, Math.Max(1, allItems.Count)), 0.05, 0.15), "ux"));
@@ -1167,7 +1131,7 @@ public static class IntelMetrics
 
         var aiCalls = events.Where(e => e.Name == AnalyticsEventNames.AiCall).ToList();
         var aiRate = Ratio(aiCalls.Count(e => e.Result == "error") + sessions.Count(s => s.UsedAiFallback), Math.Max(aiCalls.Count, sessions.Count));
-        items.Add(new("ai_errors", "أخطاء الـAI والمحتوى الاحتياطي", "طلبات فشلت أو Sessions استخدمت محتوى احتياطيًا",
+        items.Add(new("ai_errors", "أخطاء الـAI والمحتوى الاحتياطي", "طلبات فشلت أو تمارين استخدمت محتوى احتياطيًا",
             null, aiRate, "pct", null,
             aiCalls.Where(e => e.Result == "error").Select(e => e.UserId).Concat(sessions.Where(s => s.UsedAiFallback).Select(s => s.UserId)).Distinct().Count(),
             Severity(aiRate, 0.03, 0.1), "ai"));
@@ -1199,18 +1163,18 @@ public static class IntelMetrics
 
             if (s.AbandonmentRate is >= 0.3 && s.Sessions >= 5)
                 signals.Add(new("medium", "ux", $"انسحاب مرتفع من {skill}",
-                    $"{s.Abandoned} من {s.Sessions} تمرينًا لم تكتمل ({s.AbandonmentRate:P0})", $"/learning/{s.Skill}"));
+                    $"{s.Abandoned} من {s.Started} تمرينًا لم تكتمل ({s.AbandonmentRate:P0})", $"/learning/{s.Skill}"));
 
             if (s.FirstAttemptAccuracy is < 0.5 && s.Questions >= 10)
                 signals.Add(new("medium", "learning", $"{skill} صعبة على المتعلمين",
                     $"دقة المحاولة الأولى {s.FirstAttemptAccuracy:P0} فقط", $"/learning/{s.Skill}"));
         }
 
-        var worst = funnel.Where(f => f.DropOff is not null && f.Key != "signup")
+        var worst = funnel.Where(f => f.DropOff is not null)
             .OrderByDescending(f => f.DropOff).FirstOrDefault();
         if (worst is { DropOff: >= 0.4 })
             signals.Add(new("medium", "ux", $"أكبر تسرب في Activation: {worst.Label}",
-                $"{worst.DropOff:P0} من المستخدمين لم يصلوا إلى هذه المرحلة", "/"));
+                $"{worst.DropOff:P0} من المستخدمين لم يصلوا إلى هذه المرحلة", "/funnel"));
 
         foreach (var f in friction.Where(f => f.Severity == "high").Take(3))
             signals.Add(new("high", f.Category, f.Title, f.Description, $"/behavior/friction/{f.Key}"));

@@ -18,6 +18,9 @@ namespace WordOs.Api.Admin;
 /// <param name="Level">A CEFR band — <c>B1</c> matches B1 and B1+.</param>
 /// <param name="Status"><c>active</c> or <c>inactive</c>, by <see cref="AdminIntelOptions.InactiveDays"/>.</param>
 /// <param name="Segment">A cohort key; see <see cref="Segments"/>.</param>
+/// <param name="Platform">The platform a learner was first seen on; <c>unknown</c> for none.</param>
+/// <param name="Version">The app version a learner was first seen on.</param>
+/// <param name="Cohort">Any day of a registration week (<c>yyyy-MM-dd</c>): learners who registered that week.</param>
 public sealed record IntelFilter(
     string? From = null,
     string? To = null,
@@ -27,7 +30,10 @@ public sealed record IntelFilter(
     string? Interest = null,
     string? Status = null,
     string? Segment = null,
-    Guid? UserId = null)
+    Guid? UserId = null,
+    string? Platform = null,
+    string? Version = null,
+    string? Cohort = null)
 {
     public SkillType? SkillType =>
         Enum.TryParse<SkillType>(Skill, ignoreCase: true, out var s) && Enum.IsDefined(s) ? s : null;
@@ -90,6 +96,8 @@ public sealed class IntelScope
                 && MatchesLevel(u, filter.Level)
                 && MatchesInterest(u, filter.Interest)
                 && MatchesStatus(u, filter.Status)
+                && MatchesOrigin(u, filter)
+                && MatchesCohort(u, filter.Cohort)
                 && (string.IsNullOrWhiteSpace(filter.Segment) || segments.Matches(u, filter.Segment)))
             .ToList();
 
@@ -112,6 +120,27 @@ public sealed class IntelScope
             && (Skill is null || s.Skill == Skill));
     }
 
+    /// <summary>
+    /// Learning sessions begun in the period — what every "sessions" figure
+    /// counts (ADR-143). Free practice is left out; a weekly review belongs to
+    /// no skill, so a skill filter leaves it out too.
+    /// </summary>
+    public IEnumerable<LearningSession> LearningIn(bool previous = false) =>
+        Data.LearningSessions.Where(l => !l.IsPractice && Ids.Contains(l.UserId)
+            && (previous ? Period.PrevContains(l.StartedAt) : Period.Contains(l.StartedAt))
+            && (Skill is null || l.Skill == Skill));
+
+    /// <summary>App opens, app sessions and App Time in the period, over these learners.</summary>
+    public (int Opens, int Echoes, int Sessions, double OnScreenMs) AppUse(bool previous = false)
+    {
+        var p = previous ? new IntelPeriod(Period.PrevFrom, Period.PrevTo) : Period;
+        var usage = Learners.Select(u => Data.UsageOf(u.Id)).ToList();
+        return (usage.Sum(u => u.Opens.Count(p.Contains)),
+            usage.Sum(u => u.EchoedOpens.Count(e => p.Contains(e.OccurredAt))),
+            usage.Sum(u => u.Sessions.Count(x => x.Phone && p.Contains(x.From))),
+            usage.Sum(u => u.OnScreenMs(p)));
+    }
+
     public IEnumerable<AnalyticsEvent> EventsIn(string name, bool previous = false) =>
         Events.Where(e => e.Name == name
                           && (previous ? Period.PrevContains(e.OccurredAt) : Period.Contains(e.OccurredAt)));
@@ -127,6 +156,16 @@ public sealed class IntelScope
     private static bool MatchesInterest(User u, string? interest) =>
         string.IsNullOrWhiteSpace(interest)
         || u.Interests.Any(i => string.Equals(i.Interest, interest.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private bool MatchesOrigin(User u, IntelFilter f) =>
+        (string.IsNullOrWhiteSpace(f.Platform) && string.IsNullOrWhiteSpace(f.Version))
+        || (Data.OriginOf(u.Id) is var o
+            && (string.IsNullOrWhiteSpace(f.Platform) || o.Platform.Equals(f.Platform.Trim(), StringComparison.OrdinalIgnoreCase))
+            && (string.IsNullOrWhiteSpace(f.Version) || o.Version.Equals(f.Version.Trim(), StringComparison.OrdinalIgnoreCase)));
+
+    private bool MatchesCohort(User u, string? cohort) =>
+        !DateOnly.TryParseExact(cohort, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day)
+        || IntelDataset.WeekOf(Data.Day(u.CreatedAt)) == IntelDataset.WeekOf(day);
 
     private bool MatchesStatus(User u, string? status)
     {
@@ -145,7 +184,7 @@ public sealed class IntelScope
 /// <c>joined:30</c>, <c>inactive:3</c>, <c>active-days:10</c>,
 /// <c>weak:speaking</c>, <c>hoarders</c>, <c>heavy</c>, <c>light</c>,
 /// <c>frequent</c>, <c>rare</c>, <c>level:B1</c>, <c>interest:sports</c>,
-/// <c>funnel:first_word</c> (reached that stage and stopped), and
+/// <c>funnel:first_word</c> (reached that stage and no further), and
 /// <c>attention:recently_inactive</c>.
 /// </remarks>
 public sealed class Segments(IntelDataset data)

@@ -169,7 +169,9 @@ public static class IntelTimeline
 
         return e.Name switch
         {
-            AnalyticsEventNames.AnswerSubmitted => new(id, e.OccurredAt, "answer",
+            // Writing and Speaking say more about the same answer below.
+            AnalyticsEventNames.SkillAttemptSubmitted when e.Skill is SkillType.Writing or SkillType.Speaking => null,
+            AnalyticsEventNames.SkillAttemptSubmitted => new(id, e.OccurredAt, "answer",
                 Pass("إجابة صحيحة", "إجابة خاطئة") + (word is null ? "" : $" — {word}"), Tone(), skill, word, e.SessionId, detail),
             AnalyticsEventNames.WritingEvaluated => new(id, e.OccurredAt, "writing",
                 Pass("جملة مقبولة", "جملة لم تُقبل") + (word is null ? "" : $" — {word}"), Tone(), skill, word, e.SessionId, detail),
@@ -189,8 +191,8 @@ public static class IntelTimeline
             AnalyticsEventNames.FeedbackViewed => new(id, e.OccurredAt, "feedback_viewed", "قرأ تقييم الـAI", "neutral", skill, word, e.SessionId, detail),
             AnalyticsEventNames.ExerciseExited => new(id, e.OccurredAt, "exercise_exit", "خرج من التمرين", "bad", skill, null, e.SessionId, detail),
             AnalyticsEventNames.NotificationOpened => new(id, e.OccurredAt, "notification", "فتح التذكير", "neutral", null, null, null, detail),
-            AnalyticsEventNames.AppOpened => new(id, e.OccurredAt, "app_opened", "فتح التطبيق", "neutral", null, null, null, detail),
-            AnalyticsEventNames.AppBackgrounded when verbose => new(id, e.OccurredAt, "app_closed", "أغلق التطبيق", "neutral", null, null, null, detail),
+            AnalyticsEventNames.AppOpen => new(id, e.OccurredAt, "app_opened", "فتح التطبيق", "neutral", null, null, null, detail),
+            AnalyticsEventNames.AppBackground when verbose => new(id, e.OccurredAt, "app_closed", "أغلق التطبيق", "neutral", null, null, null, detail),
             AnalyticsEventNames.ScreenViewed when verbose => new(id, e.OccurredAt, "screen", $"فتح شاشة {e.Screen}", "neutral", skill, null, e.SessionId, detail),
             AnalyticsEventNames.ApiError => new(id, e.OccurredAt, "api_error", "خطأ في الاتصال", "bad", skill, null, e.SessionId, detail),
             AnalyticsEventNames.EmptyStateShown when verbose => new(id, e.OccurredAt, "empty_state", "ظهرت له شاشة فارغة", "neutral", skill, null, null, detail),

@@ -222,21 +222,20 @@ policy, and `mobile/test/level_progression_test.dart` for the pinned rules.
 `key`, `value` (jsonb), `scope` (`GLOBAL` | `USER`), `user_id` (nullable), `updated_at`,
 `updated_by`. Seeded with the defaults in `00-PROJECT-PLAN.md` §5 (R3).
 
-### `analytics_events` — what nothing else records (ADR-125)
-`id`, `user_id`, `name` (closed list), `source` (`CLIENT` | `SERVER`), `occurred_at`, `received_at`,
-`app_session_id`, `session_id`, `word_id`, `skill`, `attempt`, `result`, `duration_ms`,
-`content_level`, `screen`, `app_version`, `platform`, `props` (jsonb, flat scalars, ≤ 2 KB).
+### `analytics_events` — the event log (ADR-125, ADR-143)
+`id`, `event_id` (uuid, **unique**), `user_id`, `name` (closed list), `source` (`CLIENT` | `SERVER`),
+`occurred_at`, `received_at`, `app_session_id`, `session_id`, `word_id`, `skill`, `attempt`, `result`,
+`duration_ms`, `content_level`, `screen`, `app_version`, `platform`, `props` (jsonb, flat scalars, ≤ 2 KB).
 
-Append-only. Holds only what has nowhere else to live: every answer attempt and its time
-(`answer_submitted`, `review_answered`, `speaking_turn`), why an AI judgement failed
-(`writing_evaluated`, `speaking_word_evaluated`), sessions walked away from
-(`session_abandoned`, written before the row is deleted), model latency (`ai_call`), and what
-the phone saw (`translation_opened`, `audio_*`, `hint_used`, `feedback_viewed`,
-`exercise_exited`, `screen_*`, `app_opened` / `app_backgrounded`, `notification_opened`,
-`api_error`). Words added, skills passed, levels changed and reviews completed are **not**
-here: they are read from the tables that already hold them.
+Append-only. Every name, its meaning and what it must carry: [`11-EVENT-DICTIONARY.md`](11-EVENT-DICTIONARY.md).
+`app_session_id` is a visit to the app; `session_id` is an exercise or weekly review.
 
-Indexes: `(user_id, occurred_at)`, `(name, occurred_at)`, `session_id`.
+Learning outcomes (`word_added`, `skill_passed`, `word_activated` …) are written here in the same
+transaction as the change. `words`, `word_events`, `skill_sessions` and `weekly_reviews` remain the source
+of truth for them, and `GET /admin/intel/validation` compares the two. Rows with `props.backfilled` were
+written from those tables by the `StandardAnalyticsEvents` migration.
+
+Indexes: `event_id` (unique), `(user_id, occurred_at)`, `(name, occurred_at)`, `session_id`.
 
 ### `admin_notes`, `admin_inquiries`, `admin_audit_events` (ADR-125)
 Internal notes on feedback (never shown to learners); saved investigations with their full

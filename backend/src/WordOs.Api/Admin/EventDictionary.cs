@@ -35,8 +35,10 @@ public static class EventDictionary
 
     private static string ClientMeaning(string n) => n switch
     {
-        AnalyticsEventNames.AppOpened => "التطبيق انتقل إلى الواجهة — بداية «جلسة تطبيق» (AppSessionId).",
-        AnalyticsEventNames.AppBackgrounded => "التطبيق انتقل إلى الخلفية — نهاية جلسة التطبيق ومدتها.",
+        AnalyticsEventNames.AppOpen => "التطبيق وصل إلى الواجهة من الخلفية أو من الإغلاق. استعادة التركيز (شريط الإشعارات، نافذة إذن) ليست فتحًا.",
+        AnalyticsEventNames.AppBackground => "التطبيق انتقل إلى الخلفية، ومدة بقائه على الشاشة.",
+        AnalyticsEventNames.SessionStart => "بداية جلسة تطبيق — مرة واحدة لكل session_id. لا تعني جلسة تعلم.",
+        AnalyticsEventNames.SessionEnd => "نهاية جلسة تطبيق بعد مهلة عدم النشاط؛ يُرسل عند بدء الجلسة التالية بوقت آخر نشاط.",
         AnalyticsEventNames.ScreenViewed => "شاشة ظهرت.",
         AnalyticsEventNames.ScreenLeft => "شاشة أُغلقت، مع مدة بقائها — أساس وقت التعلم الفعلي داخل التمرين.",
         AnalyticsEventNames.TranslationOpened => "فتح ترجمة كلمة في النص.",
@@ -55,7 +57,16 @@ public static class EventDictionary
 
     private static string ServerMeaning(string n) => n switch
     {
-        AnalyticsEventNames.AnswerSubmitted => "كل محاولة إجابة: السؤال، رقم المحاولة، النتيجة، وزمن الإجابة من ظهور السؤال.",
+        AnalyticsEventNames.WordAdded => "كلمة حُفظت — في معاملة الحفظ نفسها.",
+        AnalyticsEventNames.PracticeStarted => "تمرين مهارة فُتح وبُني محتواه.",
+        AnalyticsEventNames.LearningSessionStarted => "أول إجابة في تمرين أو مراجعة — هنا تبدأ جلسة التعلم، لا عند فتح الشاشة.",
+        AnalyticsEventNames.LearningSessionEnded => "جلسة تعلم اكتملت أو انسحب منها المتعلم أو حلّت أخرى محلها (outcome)، والوقت النشط فيها.",
+        AnalyticsEventNames.SkillAttemptSubmitted => "إجابة سُلّمت للتقييم في أي مهارة: السؤال، رقم المحاولة، النتيجة، وزمن الإجابة من ظهور السؤال.",
+        AnalyticsEventNames.SkillPassed => "قرار الخادم: الكلمة اجتازت المهارة.",
+        AnalyticsEventNames.SkillFailed => "قرار الخادم: محاولة الكلمة في المهارة لم تنجح، وستعود بعد الفاصل.",
+        AnalyticsEventNames.SkillRetryStarted => "بدأ المتعلم محاولة جديدة لكلمة سبق الحكم عليها في المهارة نفسها.",
+        AnalyticsEventNames.ReviewCompleted => "مراجعة أسبوعية اكتملت (دون التدريب).",
+        AnalyticsEventNames.WordActivated => "الخادم نقل الكلمة إلى Active Vocabulary — مرة واحدة في عمرها.",
         AnalyticsEventNames.WritingEvaluated => "تقييم جملة Writing وأسباب الفشل (استخدام الكلمة، المعنى، الاستعمال).",
         AnalyticsEventNames.SpeakingTurn => "رد المتعلم في المحادثة وزمنه وعدد الكلمات المستهدفة المستخدمة.",
         AnalyticsEventNames.SpeakingWordEvaluated => "الحكم على استخدام كل كلمة في Speaking.",
@@ -68,9 +79,9 @@ public static class EventDictionary
 
     public static readonly IReadOnlyList<BriefEvent> BriefCoverage =
     [
-        new("app_opened", "recorded", "analytics_events"),
-        new("session_started", "derived", "app_opened / skill_sessions.StartedAt", "«جلسة التطبيق» تبدأ بـapp_opened، وجلسة التعلم هي skill_session."),
-        new("session_ended", "derived", "app_backgrounded / skill_sessions.CompletedAt"),
+        new("app_opened", "recorded", "analytics_events: app_open"),
+        new("session_started", "recorded", "analytics_events: session_start / learning_session_started", "جلسة التطبيق وجلسة التعلم مفهومان منفصلان."),
+        new("session_ended", "recorded", "analytics_events: session_end / learning_session_ended"),
         new("onboarding_started", "derived", "users.CreatedAt"),
         new("onboarding_completed", "derived", "placement_sessions + users", "مرحلة في Activation Funnel."),
         new("word_added", "recorded", "word_events: Added"),
@@ -80,12 +91,12 @@ public static class EventDictionary
         new("level_changed", "recorded", "level_changes"),
         new("skill_started", "recorded", "word_events: SkillStarted / skill_sessions"),
         new("question_presented", "partial", "session_items + elapsedMs", "لا حدث مستقل لظهور السؤال؛ زمن الإجابة من ظهوره يُرسل مع الإجابة (elapsedMs)."),
-        new("question_answered", "recorded", "analytics_events: answer_submitted"),
-        new("answer_submitted", "recorded", "analytics_events"),
+        new("question_answered", "recorded", "analytics_events: skill_attempt_submitted"),
+        new("answer_submitted", "recorded", "analytics_events: skill_attempt_submitted"),
         new("skill_passed", "recorded", "word_events: SkillPassed"),
         new("skill_failed", "recorded", "word_events: SkillFailed"),
         new("hint_used", "recorded", "analytics_events"),
-        new("retry_started", "derived", "answer_submitted.Attempt > 1"),
+        new("retry_started", "recorded", "analytics_events: skill_retry_started", "إعادة السؤال داخل التمرين نفسه: skill_attempt_submitted.Attempt > 1."),
         new("feedback_viewed", "recorded", "analytics_events"),
         new("feedback_submitted", "recorded", "feedback_messages"),
         new("word_mastered", "recorded", "word_events: BecameMature"),

@@ -991,27 +991,37 @@ activity log (ADR-025) — the raw trail behind every figure beside it.
 
 ---
 
-## Telemetry (ADR-125)
+## Telemetry (ADR-125, ADR-143)
 
 | Method | Path | Body → Response |
 |---|---|---|
-| POST | `/events` | `{events:[ClientEvent], appVersion?, platform?}` → `{accepted, rejected}` |
+| POST | `/events` | `{events:[ClientEvent], appVersion?, platform?, sentAt?}` → `{accepted, duplicates, rejected, sessionTimeoutMinutes}` |
 
 Any signed-in account. At most **50 events** per request (`400 BATCH_TOO_LARGE`
 otherwise). An event whose `name` is not on the phone's list — including the
 names only the server writes — is dropped and counted in `rejected`, never
-refusing the rest of the batch. A timestamp more than a day from the server's
-clock is replaced by the arrival time.
+refusing the rest of the batch.
+
+**Safe to repeat.** An event whose `eventId` is already stored is counted in
+`duplicates` and skipped, so the phone sends a batch until it is answered. Without
+an `eventId` (older builds) the event's own contents identify it, and an
+`app_open` with no background since the last one is dropped as a repeat.
+
+`sentAt` is the phone's clock as it sends. With it, each event keeps its real age
+up to 30 days, however wrong that clock is. Without it, a timestamp more than a
+day from the server's is replaced by the arrival time.
+
+Every request may also carry `X-WordOS-Session` (the application session),
+`X-WordOS-Version` and `X-WordOS-Platform`. They are copied onto the events the
+server writes while handling it, and nothing else reads them.
 
 ```jsonc
 // ClientEvent — all fields but `name` optional
 {
-  "name": "translation_opened",   // app_opened · app_backgrounded · screen_viewed · screen_left ·
-                                  // translation_opened · audio_played · audio_replayed · audio_paused ·
-                                  // audio_completed · hint_used · feedback_viewed · exercise_exited ·
-                                  // notification_opened · api_error · empty_state_shown
+  "eventId": "6f1c…",             // UUID made when it happened
+  "name": "translation_opened",   // the phone's names: docs/11-EVENT-DICTIONARY.md §5
   "at": "2026-10-04T09:12:03Z",
-  "appSessionId": "9f2c…",        // one foreground stretch of the app
+  "appSessionId": "9f2c…",        // one visit to the app
   "sessionId": "…", "wordId": "…", "skill": "READING",
   "attempt": 1, "result": "ok", "durationMs": 1200, "level": "B1", "screen": "session",
   "props": { "word": "garden", "isTarget": false }   // flat scalars only; nested values are dropped
@@ -1024,12 +1034,17 @@ appearing to the answer leaving, by the phone's clock — on
 `/sessions/{id}/speaking/turn` and `/weekly-review/{id}/answer`. It is recorded
 only; nothing about passing reads it.
 
-What the **server** writes into the same log: `answer_submitted` (every
-attempt, with its result and time), `writing_evaluated` and
-`speaking_word_evaluated` (the evaluator's flags — why a judgement failed),
-`speaking_turn`, `review_answered`, `session_abandoned` (written before the
-session row is deleted) and `ai_call` (latency and outcome of every model call,
-measured beneath the fallback).
+What the **server** writes into the same log, always in the transaction of the
+change it reports: the learning transitions (`word_added`, `practice_started`,
+`learning_session_started` / `_ended`, `skill_attempt_submitted`, `skill_passed`,
+`skill_failed`, `skill_retry_started`, `review_completed`, `word_activated`) and
+the detail behind a judgement. See `docs/11-EVENT-DICTIONARY.md`.
+
+Two copies of one answer arriving together are one answer: the second gets
+`409 ITEM_NOT_CURRENT` and changes nothing.
+
+`SkillSummary.sessions` counts learning sessions (something was answered);
+`SkillSummary.started` counts exercises opened, and abandonment is a share of it.
 
 ---
 
@@ -1043,13 +1058,15 @@ An **Analyst** sees every figure with contact details masked (`a•••@x.com`
 **Global filters** — accepted by every population route:
 `days` (default 30) or `from`/`to` (`yyyy-MM-dd`, inclusive, reporting
 offset of ADR-052) · `level` (band prefix: `B1` matches B1 and B1+) ·
-`skill` · `interest` · `status` (`active`/`inactive`) · `segment` · `userId`.
+`skill` · `interest` · `status` (`active`/`inactive`) · `segment` · `userId` ·
+`platform` · `version` (the ones a learner was first seen on; `unknown`) ·
+`cohort` (any day of a registration week).
 Each response carries `period: {from, to, prevFrom, prevTo, days, learners}`;
 "previous" is the same-length window immediately before.
 
 **Segments** (cohorts): `joined:N`, `inactive:N`, `active-days:N`,
 `weak:<skill>`, `hoarders`, `heavy`, `light`, `frequent`, `rare`, `level:X`,
-`interest:X`, `funnel:<stage>` (reached that stage and stopped),
+`interest:X`, `funnel:<stage>` (reached that stage and no further; stages in `docs/13-LEARNING-FUNNEL.md`),
 `funnel-reached:<stage>`, `attention:<reason>`.
 
 | Method | Path | Response |
@@ -1061,6 +1078,8 @@ Each response carries `period: {from, to, prevFrom, prevTo, days, learners}`;
 | GET | `/admin/intel/behavior` | `{period, tracked, friction:[FrictionItem], time, content, mostTranslated, screens, errors}` |
 | GET | `/admin/intel/friction/{key}` | `{item, users, outcome:{completed, open, abandoned}, byLevel, bySkill, byDay, performance, content}` |
 | GET | `/admin/intel/retention` | `{kpis (D1/D7/D30, returning, recall), cohorts, recall:{curve, bySkill, review, samples, configuredGapDays}, recovery, weeklyReview}` |
+| GET | `/admin/intel/funnel` | extra query: `window` (days, optional), `cohortBy` (`week`, `day`) → `{period, windowDays, minimumDaysToActive, inactiveDays, skill, students, words, wordLoss, bySkill, times, breakdowns, cohorts, retentionWindowDays, platforms, versions, weeks}`; `students` and `words` are `{population, tooRecent, stages:[{key, count, conversion, dropOff, share, missing, lost, avgFromStartMs, medianFromStartMs, avgFromPreviousMs, medianFromPreviousMs, timeSample, reasons}], mostLost, steepest}` (ADR-144) |
+| GET | `/admin/intel/funnel/stopped` | `stage` (required), `kind` (`word`; default students), the same filters and `window` → `{total, rows:[UserRow]}` or `{total, words}`: those who reached the stage before and not this one, each with its reason. `404 STAGE_NOT_FOUND` |
 | GET | `/admin/intel/users?q=&sort=` | `{total, segment, rows:[UserRow]}` (≤ `MaxListedUsers`) |
 | GET | `/admin/intel/users/attention` | `{total, groups:[{key, label, description, users:[UserRow + evidence]}]}` |
 | GET | `/admin/intel/users/{id}` | User 360 — `header, states, periods, skills, words, levels, feedback, attention, activity` (writes `user.viewed` to the audit trail) |
@@ -1075,6 +1094,7 @@ Each response carries `period: {from, to, prevFrom, prevTo, days, learners}`;
 | PATCH | `/admin/intel/inquiries/{id}` | `{on: "yyyy-MM-dd" \| null}` — the follow-up date (ADR-132) |
 | POST | `/admin/intel/inquiries/{id}/rerun` | the same question over the days since it was asked → a child `Investigation` |
 | GET | `/admin/intel/system` | configuration, thresholds, tracking health (24 h), app versions, admins |
+| GET | `/admin/intel/validation` | `{period, sessionTimeoutMinutes, events, checks:[{key, label, status, count, meaning, examples}], comparison:[{key, before, after, prevBefore, prevAfter, why}], echoesByVersion, echoesByUser}` — the event log checked, and each figure under its old and new definition (ADR-143). `status`: `ok`, `info`, `warn` (history, handled), `fail` |
 | GET | `/admin/intel/audit` | Owner only — last 200 admin actions |
 
 ```jsonc

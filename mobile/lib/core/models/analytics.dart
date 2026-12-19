@@ -1,6 +1,11 @@
+import 'dart:math';
+
 import 'enums.dart';
 
 /// One thing the learner did on screen, for the admin area (ADR-125).
+///
+/// Every one has its own [id], made when the thing happens and sent with it, so
+/// the server stores it once however many times it is delivered (ADR-143).
 ///
 /// Telemetry, not state: nothing the app shows is ever read back from these,
 /// and a batch that never arrives costs a chart one data point. That is why
@@ -24,7 +29,12 @@ class ClientEvent {
     this.level,
     this.screen,
     this.props,
-  }) : at = at ?? DateTime.now();
+    String? id,
+  })  : at = at ?? DateTime.now(),
+        id = id ?? newId();
+
+  /// The event's identity — a random UUID, version 4.
+  final String id;
 
   final String name;
   final DateTime at;
@@ -39,7 +49,19 @@ class ClientEvent {
   final String? screen;
   final Map<String, Object?>? props;
 
+  static final Random _random = Random.secure();
+
+  static String newId() {
+    final b = List<int>.generate(16, (_) => _random.nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-'
+        '${h.substring(16, 20)}-${h.substring(20)}';
+  }
+
   Map<String, dynamic> toJson() => {
+        'eventId': id,
         'name': name,
         'at': at.toUtc().toIso8601String(),
         if (appSessionId != null) 'appSessionId': appSessionId,
@@ -56,9 +78,15 @@ class ClientEvent {
 }
 
 /// The names the server accepts from a phone — `AnalyticsEventNames.ClientNames`.
+///
+/// Only what the phone alone can see. A skill passed, a word activated, a
+/// review completed, a learning session begun: those are the server's to say,
+/// and it refuses them from here (`docs/11-EVENT-DICTIONARY.md`).
 abstract final class ClientEvents {
-  static const appOpened = 'app_opened';
-  static const appBackgrounded = 'app_backgrounded';
+  static const appOpen = 'app_open';
+  static const appBackground = 'app_background';
+  static const sessionStart = 'session_start';
+  static const sessionEnd = 'session_end';
   static const screenViewed = 'screen_viewed';
   static const screenLeft = 'screen_left';
   static const translationOpened = 'translation_opened';

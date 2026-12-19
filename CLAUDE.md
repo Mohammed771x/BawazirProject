@@ -74,8 +74,8 @@ Architecture:
 - **`lib/core/l10n/app_strings.dart`** holds all UI copy (English + Arabic, RTL supported).
 
 - **`lib/core/storage/app_preferences.dart`** holds the *only* device-owned state: UI language,
-  theme (ADR-010), whether this phone raises daily reminders (ADR-076) and which guided
-  tours it has shown (ADR-128). Everything else is server state. Default language is **Arabic**.
+  theme (ADR-010), whether this phone raises daily reminders (ADR-076), which guided
+  tours it has shown (ADR-128) and which visit it is in (ADR-143). Everything else is server state. Default language is **Arabic**.
 - **`lib/core/tour/`** is the guided tour's engine; every tour's steps are in
   `lib/features/tour/app_tours.dart`. A screen wraps what a tour points at in a
   `TourAnchor` and its body in a `TourTrigger`. Widget tests start with every tour
@@ -125,6 +125,14 @@ like any learner and promoted with SQL (ADR-061).
 A normal account cannot reach the dashboard — the route is guarded *and* the API returns
 403.
 
+**Analytics events** (ADR-143, `docs/11-EVENT-DICTIONARY.md`). The phone reports only
+what it alone sees; learning outcomes are written by the server, in the transaction of
+the change. Never send an event from a `build` method, and never read `resumed` as "the
+learner came back" — only a `paused` before it means that. Opens, app sessions and App
+Time are counted by `AppUsage.cs` and nowhere else; a "session" on any page is a
+`learning_session_started`. The activation and word funnels are `IntelFunnel.cs` and
+nowhere else (ADR-144, `docs/13-LEARNING-FUNNEL.md`).
+
 ## Conventions
 
 - Match the existing comment density: explain *why* (and cite the rule/document) rather than *what*.
@@ -152,6 +160,9 @@ is already up to date, and Gradle fails with *"package
 dev.flutter.plugins.integration_test does not exist"* — a compile error about a
 file nobody wrote, naming a plugin nobody asked for. Delete that file and build
 again, with nothing else running.
+
+`AppEnvironment.version` is what events and bug reports carry. Its default must equal
+the version in `pubspec.yaml`; a test fails when a release bumps only one of them.
 
 Keep Pub enabled for this build. `--no-pub` also skips regenerating the native
 plugin registrant. Gradle can then produce an APK that opens but has no native

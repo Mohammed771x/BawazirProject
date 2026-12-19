@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../mock_backend/engine/mock_engine.dart';
 import '../../mock_backend/mock_wordos_api.dart';
+import '../analytics/app_visit.dart';
 import '../storage/preferences_providers.dart';
 import '../storage/token_store.dart';
 import 'http_wordos_api.dart';
@@ -39,8 +40,13 @@ class AppEnvironment {
   ///
   /// A constant rather than a package lookup: this is stamped at build time and
   /// a report should never fail to send because reading the bundle failed.
+  ///
+  /// The default is the version in `pubspec.yaml`, and a test holds the two
+  /// together. It was `dev`, and no release command ever passed the define — so
+  /// every event and every bug report from a learner's phone said "dev", and an
+  /// old build could not be told from a new one (ADR-143).
   static const String version =
-      String.fromEnvironment('WORDOS_VERSION', defaultValue: 'dev');
+      String.fromEnvironment('WORDOS_VERSION', defaultValue: '1.3.5');
 
   /// Which platform the report came from — iOS, Android, web.
   static String get platformName {
@@ -154,6 +160,7 @@ final wordOsApiProvider = Provider<WordOsApi>((ref) {
     // Read at call time, not captured: a learner who changes the language in
     // Settings gets their next feedback in the new one.
     languageReader: () => ref.read(appPreferencesProvider).locale.languageCode,
+    appSessionReader: () => ref.read(appVisitProvider).id,
     // The rotated pair is persisted here, in the store that owns it — the
     // networking layer never touches the keystore.
     onRefreshed: (token, refresh) => tokens.save(token, refreshToken: refresh),

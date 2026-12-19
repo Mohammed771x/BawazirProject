@@ -1,36 +1,47 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/api_providers.dart';
 import '../models/models.dart';
+import 'app_visit.dart';
 
-/// Collects on-screen events and sends them in batches (ADR-125).
+/// Collects on-screen events and sends them in batches (ADR-125, ADR-143).
 ///
-/// Three properties matter more than any event it records:
+/// Four properties matter more than any event it records:
 ///
 /// * **It never costs the learner anything.** Nothing awaits it, every error
 ///   is swallowed, and a full queue drops its oldest events rather than grow.
 /// * **No timers.** A periodic flush would leave a pending timer in every
-///   widget test; batches go when they are full, when the app is backgrounded,
-///   and when a lesson screen closes — the moments a learner stops.
+///   widget test; batches go when they are full, when the app arrives or
+///   leaves, and when a lesson screen closes — the moments a learner stops.
 /// * **No decisions.** It reports what happened; the server decides what it
-///   means (rule R1).
+///   means (rule R1), including how long a silence ends a session.
+/// * **Nothing twice.** An event is made by something the learner did or the
+///   phone did to the app — never by a widget building — and carries its own
+///   id, so a batch may be sent again until it is acknowledged.
 class AnalyticsTracker {
-  AnalyticsTracker(this._send);
+  AnalyticsTracker(this._send, this._visit, {DateTime Function()? now})
+      : _now = now ?? DateTime.now;
 
-  final Future<void> Function(List<ClientEvent>) _send;
+  /// Delivers a batch. Completes when the server has answered, with the
+  /// session timeout it uses; throws when the batch should be sent again.
+  final Future<int?> Function(List<ClientEvent>) _send;
+  final AppVisitTracker _visit;
+  final DateTime Function() _now;
+
   final List<ClientEvent> _queue = [];
 
   static const int _batch = 20;
   static const int _cap = 200;
 
-  String _appSession = _newId();
-  DateTime? _foregroundSince;
+  DateTime? _onScreenSince;
+  bool _everOpened = false;
+  bool _sending = false;
 
-  /// The phone's id for this foreground stretch of the app.
-  String get appSessionId => _appSession;
+  /// Moves on when the learner signs out, so a batch that failed for one
+  /// account is never put back to be sent by the next.
+  int _account = 0;
 
   void track(
     String name, {
@@ -44,9 +55,12 @@ class AnalyticsTracker {
     String? screen,
     Map<String, Object?>? props,
   }) {
-    _queue.add(ClientEvent(
+    final at = _now();
+    _visit.seen(at);
+    _enqueue(ClientEvent(
       name: name,
-      appSessionId: _appSession,
+      at: at,
+      appSessionId: _visit.id,
       sessionId: sessionId,
       wordId: wordId,
       skill: skill,
@@ -57,44 +71,84 @@ class AnalyticsTracker {
       screen: screen,
       props: props,
     ));
+  }
+
+  void _enqueue(ClientEvent event) {
+    _queue.add(event);
     if (_queue.length > _cap) _queue.removeRange(0, _queue.length - _cap);
     if (_queue.length >= _batch) unawaited(flush());
   }
 
   /// Sends what is queued. Safe to call any time; never throws.
+  ///
+  /// A batch leaves the queue when the server has it, and not before. One that
+  /// got no answer goes back to the front for the next flush — there is no
+  /// retry loop on a phone with no signal, only the next natural moment.
   Future<void> flush() async {
-    if (_queue.isEmpty) return;
+    if (_sending || _queue.isEmpty) return;
+    _sending = true;
+    final account = _account;
     final batch = List<ClientEvent>.of(_queue.take(50));
     _queue.removeRange(0, batch.length);
     try {
-      await _send(batch);
+      final timeout = await _send(batch);
+      if (timeout != null) _visit.timeoutMinutes = timeout;
     } catch (_) {
-      // Dropped on purpose: a chart missing a point is better than a retry
-      // loop on a phone with no signal.
+      if (account == _account) {
+        _queue.insertAll(0, batch);
+        if (_queue.length > _cap) _queue.removeRange(0, _queue.length - _cap);
+      }
+    } finally {
+      _sending = false;
     }
   }
 
-  /// The app came to the foreground — the start of App Time.
-  void appOpened({bool fromNotification = false}) {
-    _appSession = _newId();
-    _foregroundSince = DateTime.now();
-    track(ClientEvents.appOpened, props: {'fromNotification': fromNotification});
-  }
+  /// The app arrived in front of the learner — the start of App Time.
+  ///
+  /// Says nothing if it is already there: an open is an arrival, and whoever
+  /// calls this twice has not arrived twice.
+  void appOpened() {
+    if (_onScreenSince != null) return;
+    final now = _now();
+    _onScreenSince = now;
 
-  /// The app went to the background — App Time ends here.
-  void appBackgrounded() {
-    final since = _foregroundSince;
-    _foregroundSince = null;
-    track(
-      ClientEvents.appBackgrounded,
-      durationMs: since == null ? null : DateTime.now().difference(since).inMilliseconds,
-    );
+    final ended = _visit.arrive(now);
+    if (ended != null) {
+      _enqueue(ClientEvent(
+        name: ClientEvents.sessionEnd,
+        at: ended.lastSeenAt,
+        appSessionId: ended.id,
+        durationMs: ended.lastSeenAt.difference(ended.startedAt).inMilliseconds,
+      ));
+    }
+    if (_visit.isNew) track(ClientEvents.sessionStart);
+    track(ClientEvents.appOpen, props: {'cold': !_everOpened});
+    _everOpened = true;
     unawaited(flush());
   }
 
-  static String _newId() {
-    final r = Random();
-    return List.generate(16, (_) => r.nextInt(16).toRadixString(16)).join();
+  /// The app went to the background — App Time ends here. The session does
+  /// not: the learner may be back in a minute.
+  void appBackgrounded() {
+    final since = _onScreenSince;
+    if (since == null) return;
+    _onScreenSince = null;
+    track(
+      ClientEvents.appBackground,
+      durationMs: _now().difference(since).inMilliseconds,
+    );
+    _visit.save();
+    unawaited(flush());
+  }
+
+  /// The account is gone from this phone, and with it whatever was still
+  /// waiting to be sent: those events are that learner's, and the next batch
+  /// will travel under somebody else's name.
+  void signedOut() {
+    _account++;
+    _queue.clear();
+    _onScreenSince = null;
+    _visit.forget();
   }
 }
 
@@ -102,6 +156,9 @@ class AnalyticsTracker {
 final analyticsTrackerProvider = Provider<AnalyticsTracker>(
   (ref) {
     final api = ref.watch(wordOsApiProvider);
-    return AnalyticsTracker((events) => api.trackEvents(events));
+    return AnalyticsTracker(
+      (events) => api.trackEvents(events),
+      ref.watch(appVisitProvider),
+    );
   },
 );

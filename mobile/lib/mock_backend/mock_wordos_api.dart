@@ -407,8 +407,10 @@ class MockWordOsApi implements WordOsApi {
   final List<ClientEvent> trackedEvents = [];
 
   @override
-  Future<void> trackEvents(List<ClientEvent> events) async =>
-      trackedEvents.addAll(events);
+  Future<int?> trackEvents(List<ClientEvent> events) async {
+    trackedEvents.addAll(events);
+    return null;
+  }
 
   @override
   Future<FeedbackPage> adminFeedback({bool? handledOnly, int page = 0}) =>

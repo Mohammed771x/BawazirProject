@@ -56,6 +56,7 @@ public static class AgentTools
         new("time", "Time: answer time (mean, median, p90, n) by skill and by content level, session duration, learning minutes, app time, time from opening the app to learning.", "skill (optional); " + Filters),
         new("words", "Words: added, learning, Active, overdue, days to Active (median), the most-failed words (English word only) and where they fail.", "skill (optional); " + Filters),
         new("users", "The learners behind a result: how many and why, by a criterion. The names go to the admin's screen, not to you.", "criterion: a segment key, attention:<reason>, failed:<skill> (failed that skill in the period), abandoned:<skill>; limit (≤ 25); " + Filters),
+        new("funnel", "Where learners and words are lost on the way to Active Vocabulary: the student funnel (registered → first word → first practice → first skill → second skill → first Active word) and the word funnel (added → … → Active), each with conversion, drop-off, time to reach, reasons, and the step that loses the most; words lost because the learner stopped vs because the word is stuck; learning retention by registration week. Use this for any question about activation, drop-off or where people stop.", "window (int, optional): measure only the first N days after registration / after a word was added; skill (optional): the path through one skill; " + Filters),
         new("retention", "Retention D1/D7/D30 (return to the app) and recall (weekly-review first-pass, words remembered) — two different things.", Filters),
         new("notifications", "Reminder journey: planned → opened → lesson started within the window → completed, by kind and hour. Delivery is not knowable.", Filters),
         new("behavior", "UX friction signals: translation use, replays, hints, quick exits, idle answers, errors — each with baseline and affected learners.", Filters),
@@ -99,6 +100,7 @@ public static class AgentTools
         public Group? B { get; set; }
         public string? Criterion { get; set; }
         public int? Limit { get; set; }
+        public int? Window { get; set; }
         public Guid? Id { get; set; }
         public string? Area { get; set; }
         public string? Query { get; set; }
@@ -158,6 +160,7 @@ public static class AgentTools
                 "words" => Words(data, args, idPrefix),
                 "users" => Users(data, args, privacy, idPrefix),
                 "retention" => Retention(data, args),
+                "funnel" => FunnelOf(data, args, idPrefix),
                 "notifications" => Notifications(data, args, privacy),
                 "behavior" => Behavior(data, args, idPrefix),
                 "content_versions" => ContentVersions(data, args, idPrefix),
@@ -297,7 +300,7 @@ public static class AgentTools
 
     private static object Summary(SkillSummary x) => new
     {
-        x.Sessions, x.Completed, x.Abandoned, x.Questions, x.Attempts, x.Passed, x.Failed,
+        learningSessions = x.Sessions, exercisesOpened = x.Started, x.Completed, x.Abandoned, x.Questions, x.Attempts, x.Passed, x.Failed,
         firstAttemptAccuracy = R(x.FirstAttemptAccuracy), overallAccuracy = R(x.OverallAccuracy),
         passRate = R(x.PassRate), retryRate = R(x.RetryRate), abandonmentRate = R(x.AbandonmentRate),
         medianSessionMs = R(x.MedianSessionMs), medianAnswerMs = R(x.MedianAnswerMs),
@@ -314,8 +317,8 @@ public static class AgentTools
         {
             var ls = new IntelScope(data, a.Filter(level: b));
             var x = IntelMetrics.SkillSummaryFor(ls, skill);
-            return new { level = b, learners = ls.Learners.Count, x.Sessions, abandonmentRate = R(x.AbandonmentRate), firstAttemptAccuracy = R(x.FirstAttemptAccuracy), questions = x.Questions, medianAnswerMs = R(x.MedianAnswerMs) };
-        }).Where(l => l.Sessions > 0 || l.questions > 0).ToList();
+            return new { level = b, learners = ls.Learners.Count, x.Sessions, x.Started, abandonmentRate = R(x.AbandonmentRate), firstAttemptAccuracy = R(x.FirstAttemptAccuracy), questions = x.Questions, medianAnswerMs = R(x.MedianAnswerMs) };
+        }).Where(l => l.Started > 0 || l.questions > 0).ToList();
 
         var attachments = new List<AgentAttachment>();
         if (byLevel.Count > 1)
@@ -338,7 +341,7 @@ public static class AgentTools
             notes = "Abandonment counts sessions left open past the threshold plus explicit abandons; pass rate is per word decision, not per question. "
                     + "failureReasons explain why answers or words FAILED — they are not reasons for abandoning a session; nothing records why a learner left. "
                     + "To look at abandonment, compare it by level and content version, and check behavior (quick exits, idle answers).",
-        }, s, $"{now.Sessions} تمرينًا · {now.Questions} سؤالًا", attachments.ToArray());
+        }, s, $"{now.Sessions} جلسة تعلم · {now.Questions} سؤالًا", attachments.ToArray());
     }
 
     private static object Stats(IEnumerable<double> values)
@@ -353,19 +356,15 @@ public static class AgentTools
         };
     }
 
-    private static readonly string[] AnswerEvents =
-        [AnalyticsEventNames.AnswerSubmitted, AnalyticsEventNames.WritingEvaluated, AnalyticsEventNames.SpeakingTurn];
-
     private static AgentToolResult Time(IntelDataset data, Args a)
     {
         var s = new IntelScope(data, a.Filter());
         SkillType? only = a.Skill is null ? null : ParseSkill(a.Skill);
         var answers = s.Events.Where(e => s.Period.Contains(e.OccurredAt) && e.DurationMs is not null
-                                          && AnswerEvents.Contains(e.Name) && (only is null || e.Skill == only)).ToList();
-        var screen = IntelMetrics.ScreenTime(s.Events);
+                                          && e.Name == AnalyticsEventNames.SkillAttemptSubmitted && (only is null || e.Skill == only)).ToList();
         var sessions = s.SessionsIn().Where(x => !x.IsPractice && (only is null || x.Skill == only)).ToList();
-        var appMs = s.Events.Where(e => e.Name == AnalyticsEventNames.AppBackgrounded && s.Period.Contains(e.OccurredAt))
-            .Sum(e => (double)(e.DurationMs ?? 0));
+        var app = s.AppUse();
+        var learning = s.LearningIn().Where(l => only is null || l.Skill == only).ToList();
         return Done(new
         {
             period = Period(s),
@@ -374,10 +373,13 @@ public static class AgentTools
             answerTimeByContentLevel = answers.Where(e => e.ContentLevel != null).GroupBy(e => e.ContentLevel!)
                 .ToDictionary(g => g.Key, g => Stats(g.Select(e => (double)e.DurationMs!.Value))),
             sessionDuration = Stats(sessions.Select(data.DurationMs).OfType<double>()),
-            learningMinutes = Math.Round(sessions.Select(x => IntelMetrics.LearningMs(data, x, screen)).OfType<double>().Sum() / 60_000, 1),
-            appMinutes = appMs > 0 ? Math.Round(appMs / 60_000, 1) : (double?)null,
-            notes = "Answer time = from the question appearing to the answer being sent (elapsedMs), only from app builds that send it. Content level is the level of the material, which can differ from the learner's level. Sessions over the cap are left out of durations.",
-        }, s, $"{answers.Count} إجابة · {sessions.Count} تمرينًا");
+            learningSessions = learning.Count,
+            learningMinutes = Math.Round(learning.Select(l => data.LearningMs(l.Id)).OfType<double>().Sum() / 60_000, 1),
+            appOpens = app.Opens,
+            appSessions = app.Sessions,
+            appMinutes = app.OnScreenMs > 0 ? Math.Round(app.OnScreenMs / 60_000, 1) : (double?)null,
+            notes = "An app session is a visit to the app and says nothing about learning; a learning session is an exercise or review something was answered in. Answer time = from the question appearing to the answer being sent (elapsedMs), only from app builds that send it. Content level is the level of the material, which can differ from the learner's level. Sessions over the cap are left out of durations.",
+        }, s, $"{answers.Count} إجابة · {learning.Count} جلسة تعلم");
     }
 
     private static AgentToolResult Words(IntelDataset data, Args a, string id)
@@ -399,6 +401,38 @@ public static class AgentTools
             mostFailed = failed.Select(w => new { word = w.Text, w.Failures, w.Users, bySkill = w.Skills }),
             notes = "Learning/Active/Due/Overdue are the state now; added and failures are within the period.",
         }, s, $"{life.Added} كلمة أُضيفت", table);
+    }
+
+    private static AgentToolResult FunnelOf(IntelDataset data, Args a, string id)
+    {
+        var filter = a.Filter();
+        if (a.Skill is not null) filter = filter with { Skill = ParseSkill(a.Skill).ToWire() };
+        var s = new IntelScope(data, filter);
+        var f = new IntelFunnel(s, a.Window);
+        var students = f.Students();
+        var words = f.Words();
+
+        object Row(FunnelRow r) => new
+        {
+            stage = r.Key, r.Count, conversion = R(r.Conversion), dropOff = R(r.DropOff), r.Lost,
+            medianHoursFromPrevious = R(r.MedianFromPreviousMs / 3_600_000), avgHoursFromStart = R(r.AvgFromStartMs / 3_600_000),
+            whyNot = r.Reasons.ToDictionary(x => x.Key, x => x.Count),
+        };
+        AgentAttachment Chart(string key, string title, FunnelResult r) => new($"{id}{key}", "chart", title,
+            Chart: new ChartSpec($"{id}{key}", "funnel", title, "int", r.Stages.Select(x => x.Label).ToList(),
+                [new ChartSeries(title, r.Stages.Select(x => (double?)x.Count).ToList())]));
+
+        return Done(new
+        {
+            period = Period(s),
+            windowDays = f.WindowDays, f.MinimumDaysToActive,
+            students = new { registered = students.Population, students.TooRecent, stages = students.Stages.Select(Row), students.MostLost, students.Steepest },
+            words = new { added = words.Population, words.TooRecent, stages = words.Stages.Select(Row), words.MostLost, words.Steepest },
+            wordsNotActiveBecause = f.WordLoss().ToDictionary(x => x.Key, x => x.Count),
+            cohorts = f.Cohorts(daily: false).Take(8).Select(c => new { c.Cohort, c.Size, c.Open, firstWord = R(c.FirstWord.Rate), firstPractice = R(c.FirstPractice.Rate), firstSkill = R(c.FirstSkill.Rate), firstActive = R(c.FirstActive.Rate), d1 = R(c.D1.Rate), d7 = R(c.D7.Rate), d30 = R(c.D30.Rate) }),
+            notes = "Learners are counted by registration date and words by the date they were added, unique in each. dropOff is everyone who did not reach the next stage; lost leaves out those still active, waiting out a spaced gap, or who arrived after the window. "
+                    + "learner_stopped = the learner left; struggling / not_practised = the learner is active and the word is not moving. 'meaning' always equals 'added' and 'activated' always equals 'all_passed' by design. An open cohort has not had time to reach the last stage.",
+        }, s, $"{students.Population} متعلمًا · {words.Population} كلمة", Chart("s", "قمع الطلاب", students), Chart("w", "قمع الكلمات", words));
     }
 
     private static AgentToolResult Users(IntelDataset data, Args a, Privacy privacy, string id)

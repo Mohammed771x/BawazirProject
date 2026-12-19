@@ -379,9 +379,11 @@ abstract class WordOsApi {
 
   /// Sends a batch of on-screen events for the admin area.
   ///
-  /// Fire-and-forget by contract: callers do not await it for anything the
-  /// learner sees, and a failure is dropped rather than retried.
-  Future<void> trackEvents(List<ClientEvent> events);
+  /// Returns the server's session timeout in minutes, when it says. Throws when
+  /// nobody answered and the batch should be sent again — safe, because every
+  /// event carries its own id and is stored once (ADR-143). A batch the server
+  /// refused is not thrown about: sending it again would be refused again.
+  Future<int?> trackEvents(List<ClientEvent> events);
 
   /// The Owner's inbox: unhandled first, newest first.
   ///

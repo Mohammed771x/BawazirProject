@@ -47,7 +47,7 @@ export function UserTable({ rows, evidenceLabel, compact, empty }: {
             {evidenceLabel !== undefined && <th>{evidenceLabel || 'الدليل'}</th>}
             {th('lastActiveAt', 'آخر نشاط')}
             {!compact && th('activeDays', 'أيام النشاط', true)}
-            {!compact && th('sessions', 'Sessions', true)}
+            {!compact && th('sessions', 'جلسات التعلم', true)}
             {th('words', 'الكلمات', true)}
             {th('mastered', 'متقنة', true)}
             {!compact && <th>المستوى</th>}

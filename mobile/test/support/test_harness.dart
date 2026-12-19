@@ -57,9 +57,13 @@ class FakeNotificationScheduler implements NotificationScheduler {
 
   bool initialized = false;
 
+  /// How many times the app came looking for permission.
+  int initializeCount = 0;
+
   @override
-  Future<bool> initialize() async {
+  Future<bool> initialize({bool askAgain = false}) async {
     initialized = true;
+    initializeCount++;
     return permissionGranted;
   }
 

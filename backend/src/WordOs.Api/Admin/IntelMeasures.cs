@@ -51,6 +51,9 @@ public static class IntelMeasures
 {
     private const string Revised = "2026-11-03";
 
+    /// <summary>ADR-143: one event per open, per session and per answer.</summary>
+    private const string Standardised = "2026-12-19";
+
     public static readonly IReadOnlyList<MeasureDef> Catalogue = Build();
 
     public static MeasureDef? Find(string key) => Catalogue.FirstOrDefault(m => m.Key == key);
@@ -67,14 +70,14 @@ public static class IntelMeasures
                 "متعلم سُجّل له أي نشاط خلال الفترة.",
                 "عدد المتعلمين الذين لهم يوم نشط واحد على الأقل داخل الفترة. النشاط = تسجيل دخول، أو تمرين، أو كلمة أضيفت، أو مراجعة، أو ملاحظة، أو حدث من التطبيق.",
                 "activity_events, skill_sessions, words, weekly_reviews, feedback_messages, analytics_events", "متعلم",
-                "فتح التطبيق دون أي فعل لا يُرى إلا من الإصدارات التي ترسل app_opened.", Revised)
+                "فتح التطبيق دون أي فعل لا يُرى إلا من الإصدارات التي ترسل app_open.", Revised)
             { Compute = s => new(s.Learners.Count(u => ActiveIn(s, u.Id)), s.Learners.Count) },
 
             new("learning_learners", "النشطون تعليميًا", "engagement", "int", true,
-                "متعلم بدأ نشاطًا تعليميًا فعليًا خلال الفترة.",
-                "عدد المتعلمين الذين بدأوا تمرين مهارة (دون التدريب الحر) أو مراجعة أسبوعية داخل الفترة.",
-                "skill_sessions, weekly_reviews", "متعلم", null, Revised)
-            { Compute = s => new(s.Learners.Count(u => LearnedIn(s, u.Id)), s.Learners.Count) },
+                "متعلم كانت له جلسة تعلم واحدة على الأقل خلال الفترة.",
+                "عدد المتعلمين الذين لهم حدث learning_session_started داخل الفترة، دون التدريب الحر: أجابوا عن سؤال واحد على الأقل في تمرين أو مراجعة.",
+                "analytics_events", "متعلم", null, Standardised)
+            { Compute = s => new(s.LearningIn().Select(l => l.UserId).Distinct().Count(), s.Learners.Count) },
 
             new("active_days", "أيام النشاط", "engagement", "int", true,
                 "مجموع الأيام التي نشط فيها كل متعلم.",
@@ -83,40 +86,48 @@ public static class IntelMeasures
             { Additive = true, Compute = s => new(s.Learners.Sum(u => s.Data.ActiveDaysOf(u.Id).Count(d => s.Period.Contains(s.Data.StartOf(d)))), s.Learners.Count) },
 
             new("app_opens", "مرات فتح التطبيق", "engagement", "int", true,
-                "مرات انتقال التطبيق إلى الواجهة.",
-                "عدد أحداث app_opened داخل الفترة.",
-                "analytics_events", "حدث",
-                "من الهاتف فقط، ومن الإصدارات التي تحمل التتبع — صفر قبلها لا يعني أن أحدًا لم يفتحه.", Revised)
-            { Additive = true, Compute = s => Count(s, AnalyticsEventNames.AppOpened) },
+                "مرات وصول التطبيق إلى الواجهة قادمًا من الخلفية أو من الإغلاق.",
+                "أحداث app_open داخل الفترة التي سبقها app_background أو صمت بطول مهلة الجلسة (SessionTimeoutMinutes). فتح يتكرر والتطبيق لم يغادر الشاشة لا يُعد.",
+                "analytics_events", "فتح",
+                "من الهاتف فقط. الإصدارات قبل ADR-143 كانت ترسل الحدث كلما استعاد التطبيق التركيز (شريط الإشعارات، نافذة إذن)، فأُزيل تكرارها من التاريخ. ولم تكن ترسله عند التشغيل من الإغلاق، فالعدد القديم قد يقل عن الواقع — «جلسات التطبيق» أدق له.", Standardised)
+            { Additive = true, Compute = s => { var n = s.AppUse().Opens; return new(n, n); } },
 
-            new("sessions", "Sessions", "engagement", "int", true,
-                "تمارين المهارات التي بدأت.",
-                "عدد skill_sessions التي بدأت داخل الفترة، دون التدريب الحر، مع التمارين التي انسحب منها المتعلم (session_abandoned) لأنها تُحذف.",
-                "skill_sessions, analytics_events", "تمرين",
-                "الانسحاب قبل ADR-125 حذف التمرين دون أثر، فالفترات الأقدم تنقص.", Revised)
+            new("app_sessions", "جلسات التطبيق", "engagement", "int", true,
+                "زيارات التطبيق: نشاط متصل لا يقطعه صمت بطول المهلة.",
+                "لكل متعلم: تُقسم أحداثه كلما مر SessionTimeoutMinutes دون نشاط، ويُعد ما شارك الهاتف في تسجيله. فتح التطبيق لا يعني جلسة تعلم.",
+                "analytics_events", "جلسة", "من الهاتف فقط.", Standardised)
+            { Additive = true, Compute = s => { var n = s.AppUse().Sessions; return new(n, n); } },
+
+            new("sessions", "جلسات التعلم", "engagement", "int", true,
+                "تمارين ومراجعات أجاب فيها المتعلم فعلًا.",
+                "عدد أحداث learning_session_started داخل الفترة، دون التدريب الحر. يُكتب الحدث مرة واحدة لكل تمرين أو مراجعة أسبوعية عند أول إجابة، ويبقى بعد حذف التمرين المنسحب منه.",
+                "analytics_events", "جلسة",
+                "تمرين فُتح ولم يُجب فيه عن شيء يظهر في «تمارين فُتحت» لا هنا.", Standardised)
+            { Additive = true, Compute = s => { var n = s.LearningIn().Count(); return new(n, n); } },
+
+            new("practices_started", "تمارين فُتحت", "engagement", "int", true,
+                "تمارين مهارات فُتحت وبُني محتواها، أُجيب فيها أم لا.",
+                "عدد أحداث practice_started داخل الفترة، دون التدريب الحر.",
+                "analytics_events", "تمرين", null, Standardised)
             {
                 Additive = true,
                 Compute = s =>
                 {
-                    var n = s.SessionsIn().Count(x => !x.IsPractice)
-                            + s.EventsIn(AnalyticsEventNames.SessionAbandoned).Count();
+                    var n = s.EventsIn(AnalyticsEventNames.PracticeStarted)
+                        .Count(e => IntelMetrics.Prop<bool?>(e, "practice") != true && (s.Skill is null || e.Skill == s.Skill));
                     return new(n, n);
                 },
             },
 
             new("learning_minutes", "وقت التعلم الفعلي (دقائق)", "time", "num", true,
-                "الوقت الذي كان فيه التمرين أمام المتعلم.",
-                "لكل تمرين: مجموع screen_left داخل التمرين إن أرسله الهاتف، وإلا مدة التمرين المكتمل إن كانت أقل من حد الجلسة (SessionCapMinutes). لا يُحسب الوقت نفسه مرتين لأن كل دقيقة تنتمي إلى تمرين واحد.",
-                "skill_sessions, analytics_events (screen_left)", "تمرين",
-                "تمرين لم يكتمل ولم يرسل الهاتف وقته يُستبعد ولا يُخمَّن.", Revised)
+                "الوقت داخل جلسات التعلم والتطبيق على الشاشة.",
+                "لكل جلسة تعلم: مجموع screen_left داخلها مطروحًا منه ما كان التطبيق فيه في الخلفية؛ وإلا الوقت النشط الذي قاسه الخادم (learning_session_ended)؛ وإلا مدة التمرين المكتمل إن كانت أقل من SessionCapMinutes.",
+                "analytics_events, skill_sessions, weekly_reviews", "جلسة",
+                "جلسة لم تكتمل ولم يرسل الهاتف وقتها تُستبعد ولا تُخمَّن.", Standardised)
             {
                 Additive = true,
-                Compute = s =>
-                {
-                    var screen = IntelMetrics.ScreenTime(s.Events);
-                    var times = s.SessionsIn().Select(x => IntelMetrics.LearningMs(s.Data, x, screen)).OfType<double>().ToList();
-                    return new(Math.Round(times.Sum() / 60_000, 1), times.Count);
-                },
+                Compute = s => new(Math.Round(IntelMetrics.LearningMinutes(s), 1),
+                    s.LearningIn().Count(l => s.Data.LearningMs(l.Id) is not null)),
             },
 
             new("words_added", "الكلمات المضافة", "words", "int", true,
@@ -227,6 +238,19 @@ public static class IntelMeasures
             });
         }
 
+        foreach (var n in new[] { 1, 7, 30 })
+        {
+            list.Add(new($"learning_retention_d{n}", $"Learning Retention D{n}", "retention", "pct", true,
+                $"من عاد وتعلّم حول اليوم {n} بعد التسجيل.",
+                $"المؤهلون: من مرّت نافذتهم كاملة قبل نهاية الفترة. النافذة: اليوم {n} وما بعده بقدر فجوة المهارات (SkillIntervalDays). العائد: له جلسة تعلم داخل النافذة.",
+                "users, analytics_events (learning_session_started)", "متعلم",
+                "تختلف عن Retention: تلك عودة إلى التطبيق في اليوم المحدد أو بعده، وهذه تعلّم فعلي داخل نافذة ثابتة لكل الدفعات.", "2026-12-19")
+            {
+                Compute = s => IntelFunnel.LearningRetention(s.Data, s.Learners, n, s.Period.To < s.Data.Now ? s.Period.To : s.Data.Now) is var r
+                    ? new(r.Rate, r.Of) : new(null, 0),
+            });
+        }
+
         foreach (var skill in IntelMetrics.Skills)
         {
             var w = IntelMetrics.Wire(skill).ToLowerInvariant();
@@ -253,10 +277,10 @@ public static class IntelMeasures
 
             list.Add(new($"{w}.abandonment_rate", $"{name}: الانسحاب", w, "pct", false,
                 "تمارين بدأت ولم تكتمل.",
-                "(session_abandoned + تمارين مفتوحة أقدم من AbandonAfterHours) / التمارين التي بدأت.",
+                "(session_abandoned + تمارين مفتوحة أقدم من AbandonAfterHours) / التمارين التي فُتحت، دون التدريب الحر.",
                 "skill_sessions, analytics_events", "تمرين",
                 "قبل ADR-125 كان الانسحاب يحذف التمرين دون أثر.", Revised)
-            { Compute = s => { var x = S(s); return new(x.AbandonmentRate, x.Sessions); } });
+            { Compute = s => { var x = S(s); return new(x.AbandonmentRate, x.Started); } });
 
             list.Add(new($"{w}.retry_rate", $"{name}: إعادة المحاولة", w, "pct", false,
                 "أسئلة احتاجت أكثر من محاولة.",
@@ -266,14 +290,14 @@ public static class IntelMeasures
 
             list.Add(new($"{w}.median_answer_ms", $"{name}: زمن الإجابة (وسيط)", w, "ms", false,
                 "الوقت من ظهور السؤال حتى إرسال الإجابة.",
-                "وسيط elapsedMs في answer_submitted / writing_evaluated / speaking_turn داخل الفترة.",
+                "وسيط المدة (elapsedMs) في skill_attempt_submitted داخل الفترة.",
                 "analytics_events", "إجابة",
                 "يُرسل فقط من إصدارات التطبيق التي تقيس elapsedMs.", Revised)
             {
                 Compute = s =>
                 {
                     var n = s.Events.Count(e => e.Skill == skill && s.Period.Contains(e.OccurredAt) && e.DurationMs is not null
-                        && e.Name is AnalyticsEventNames.AnswerSubmitted or AnalyticsEventNames.WritingEvaluated or AnalyticsEventNames.SpeakingTurn);
+                        && e.Name == AnalyticsEventNames.SkillAttemptSubmitted);
                     return new(S(s).MedianAnswerMs, n);
                 },
             });
@@ -290,10 +314,6 @@ public static class IntelMeasures
 
     private static bool ActiveIn(IntelScope s, Guid userId) =>
         s.Data.ActiveDaysOf(userId).Any(d => s.Period.Contains(s.Data.StartOf(d)));
-
-    private static bool LearnedIn(IntelScope s, Guid userId) =>
-        s.Sessions.Any(x => x.UserId == userId && !x.IsPractice && s.Period.Contains(x.StartedAt))
-        || s.Reviews.Any(r => r.UserId == userId && !r.IsPractice && s.Period.Contains(r.StartedAt));
 
     /// <summary>A reminder opening that the same learner followed with a lesson.</summary>
     public static bool ConvertedAfter(IntelScope s, AnalyticsEvent opened) =>

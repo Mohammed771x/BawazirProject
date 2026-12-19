@@ -43,7 +43,10 @@ abstract class NotificationScheduler {
   /// Returns whether notifications may actually be shown. False is an ordinary
   /// answer, not a failure: a learner is allowed to say no, and on iOS and on
   /// Android 13 and up they are asked.
-  Future<bool> initialize();
+  ///
+  /// Asked once while the app is running, however often this is called. With
+  /// [askAgain] — the learner has just switched reminders on — asked again.
+  Future<bool> initialize({bool askAgain = false});
 
   /// Replaces every reminder this app has pending with [notifications].
   ///
@@ -81,8 +84,11 @@ class DeviceNotificationScheduler implements NotificationScheduler {
     importance: Importance.defaultImportance,
   );
 
+  /// Whether this run of the app has already put the question to the learner.
+  bool _asked = false;
+
   @override
-  Future<bool> initialize() async {
+  Future<bool> initialize({bool askAgain = false}) async {
     if (!_ready) {
       // The timezone database, then *this* phone's zone. Scheduling needs both:
       // "8am tomorrow" is a wall-clock time, and turning it into an instant is
@@ -131,6 +137,13 @@ class DeviceNotificationScheduler implements NotificationScheduler {
     final android = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     if (android != null) {
+      // Read before asking, because asking is not free: while permission is
+      // refused, every request opens a system screen over the app, even one
+      // that closes itself without being seen (ADR-143). The check answers for
+      // a permission revoked in system settings just as well.
+      if (await android.areNotificationsEnabled() ?? true) return true;
+      if (_asked && !askAgain) return false;
+      _asked = true;
       // Android 13+. Older versions have no such permission and answer null,
       // which is a yes.
       return await android.requestNotificationsPermission() ?? true;

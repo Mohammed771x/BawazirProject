@@ -454,7 +454,8 @@ builder.Services.AddCors(options =>
         policy.WithOrigins(allowedOrigins)
             .AllowCredentials()
             .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
-            .WithHeaders("Authorization", "Content-Type");
+            .WithHeaders("Authorization", "Content-Type",
+                RequestOrigin.SessionHeader, RequestOrigin.VersionHeader, RequestOrigin.PlatformHeader);
     }));
 
 builder.Services.AddProblemDetails();
@@ -528,6 +529,9 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseCors();
+// Which app session, version and platform a request belongs to, for the events
+// it writes (ADR-143).
+RequestOrigin.Use(app);
 app.UseAuthentication();
 app.UseAuthorization();
 

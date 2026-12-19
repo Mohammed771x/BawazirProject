@@ -14,7 +14,44 @@
 > **The live state of the project.** Update this at the end of every working session.
 > A new session should read `CLAUDE.md` → this file → then start at "Next up".
 
-**Last updated:** 2026-11-28 (iPhone sign-outs after leaving the app — ADR-142)
+**Last updated:** 2026-12-19 (the learning funnel — ADR-144)
+
+> **2026-12-19 — The learning funnel (ADR-144).**
+> Local, not committed, on top of ADR-143 and needing its migration. No migration
+> of its own, no app change.
+> - **What it is.** A new admin page, قمع التعلم: students from registration to the
+>   first Active word, words from being added to Active, the step that loses the
+>   most of each, why, how long each step takes, and the same by platform, version,
+>   level, activity, skill and registration week. Reference:
+>   `docs/13-LEARNING-FUNNEL.md`.
+> - **What it replaced.** The Overview's eight-stage funnel, now the same six.
+> - **Verified:** 13 tests with figures worked out by hand, including the brief's
+>   100 → 80 → 60 → 45 → 25 → 12. On a copy of `wordos_dev`, every stage matched
+>   separate SQL. Checked in the browser on desktop and phone widths.
+>
+> **Next:** after the ADR-143 deploy, read the page on production. The local data is
+> test accounts and says nothing about real learners.
+
+> **2026-12-19 — Analytics events fixed and standardised (ADR-143).**
+> Local, not committed. Needs a migration, an API deploy and an app release.
+> - **The cause of the inflated opens.** The app counted every return of *focus*
+>   as an open, and each one asked for the notification permission again. On
+>   Android, once refused, asking brings the focus back, so it repeated.
+>   Reproduced on an emulator (10 shades → 10 opens) and gone (→ 0).
+> - **What changed.** A unique `EventId` on every event; learning outcomes written
+>   by the server only; application and learning sessions separate, with one
+>   timeout; every admin page on the same definitions; a validation report in
+>   Settings. Reference: `docs/11-EVENT-DICTIONARY.md`. Before and after:
+>   `docs/12-TRACKING-VALIDATION-REPORT.md`.
+> - **Verified:** API, Domain and Flutter suites, `flutter analyze`, the admin
+>   build, the migration up, down and up on a copy of `wordos_dev`, and the fixed
+>   app on an Android 17 emulator. Not tried on Android 13–15 or on an iPhone.
+>
+> **Next:**
+> 1. Apply `StandardAnalyticsEvents` on Neon, then deploy the API at once.
+> 2. Release the app: the loop runs on each phone until it updates.
+> 3. Read Settings → التحقق من الأحداث on production, and see whether the fall in
+>    learning sessions is real.
 
 > **2026-11-28 — iPhone users asked to sign in again "after two hours" (ADR-142).**
 > Local, not committed. App **1.3.5+9**, app-only, with no server change and no migration.

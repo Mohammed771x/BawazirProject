@@ -301,12 +301,11 @@ public static partial class IntelInquiry
             b.UsersLabel = $"توقفوا عند «{before.Label}»";
             b.Hypotheses.Add(worst.Key switch
             {
-                "onboarding" => "قد يكون اختبار المستوى طويلًا أو مُربكًا لمستخدم لم يرَ قيمة التطبيق بعد.",
-                "first_word" => "قد لا يكون واضحًا للمستخدم أن عليه إضافة كلمة ليبدأ التعلم.",
-                "first_skill" => "قد تكون الشاشة الرئيسية لا تقود بوضوح إلى أول تمرين.",
-                "first_completed" => "قد يكون أول تمرين أطول أو أصعب من المتوقع.",
-                "second_session" => "قد لا يوجد سبب واضح للعودة في اليوم التالي — التذكير أو الكلمات المستحقة.",
-                "first_mastered" => "الوصول إلى الإتقان يحتاج خمس مهارات بفجوات زمنية؛ قد يتسرب المستخدم قبل أن يرى النتيجة.",
+                Funnel.FirstWord => "قد لا يكون واضحًا للمستخدم أن عليه إضافة كلمة ليبدأ التعلم، أو أن الإعداد طويل قبل أن يرى قيمة التطبيق.",
+                Funnel.FirstPractice => "قد تكون الشاشة الرئيسية لا تقود بوضوح إلى أول تمرين.",
+                Funnel.FirstSkillPassed => "قد يكون أول تمرين أطول أو أصعب من المتوقع.",
+                Funnel.SecondSkillPassed => "قد لا يوجد سبب واضح للعودة بعد الفجوة الزمنية — التذكير أو الكلمات المستحقة.",
+                Funnel.FirstActive => "التفعيل يحتاج خمس مهارات بفجوات زمنية؛ قد يتسرب المستخدم قبل أن يرى النتيجة.",
                 _ => "قد يحتاج الانتقال إلى هذه المرحلة إلى توضيح أكبر في التجربة.",
             });
             b.Leads.Add(new($"افتح Timeline لعيّنة ممن توقفوا عند «{before.Label}»", "آخر ما فعلوه يوضح أين انقطعت الرحلة."));
@@ -355,7 +354,7 @@ public static partial class IntelInquiry
         b.Comparison = new Comparison("دقة المحاولة الأولى: الحالية مقابل السابقة", "الحالية", "السابقة",
             skills.Select(s => new ComparisonRow(s.cur.Skill, s.cur.FirstAttemptAccuracy, s.prev.FirstAttemptAccuracy, "pct")).ToList());
         foreach (var (cur, _) in skills)
-            b.Evidence.Add(new($"{cur.Skill} — Sessions", cur.Sessions, "int", $"دقة {Pct(cur.FirstAttemptAccuracy)} · انسحاب {Pct(cur.AbandonmentRate)}"));
+            b.Evidence.Add(new($"{cur.Skill} — جلسات التعلم", cur.Sessions, "int", $"دقة {Pct(cur.FirstAttemptAccuracy)} · انسحاب {Pct(cur.AbandonmentRate)}"));
 
         var failures = IntelMetrics.Skills.Select(s => IntelMetrics.FailuresFor(b.Scope, s)).ToList();
         var categories = IntelMetrics.Categories(failures);
@@ -390,7 +389,7 @@ public static partial class IntelInquiry
         var name = skill.ToString();
 
         b.Evidence.Add(new($"{name} — دقة المحاولة الأولى", cur.FirstAttemptAccuracy, "pct", null, prev.FirstAttemptAccuracy));
-        b.Evidence.Add(new($"{name} — الانسحاب", cur.AbandonmentRate, "pct", $"{cur.Abandoned} من {cur.Sessions}", prev.AbandonmentRate));
+        b.Evidence.Add(new($"{name} — الانسحاب", cur.AbandonmentRate, "pct", $"{cur.Abandoned} من {cur.Started} تمرينًا فُتح", prev.AbandonmentRate));
         if (!light)
         {
             b.Evidence.Add(new($"{name} — Pass Rate", cur.PassRate, "pct", $"{cur.Passed} نجاح · {cur.Failed} فشل", prev.PassRate));
@@ -401,7 +400,7 @@ public static partial class IntelInquiry
 
             b.Comparison = new Comparison($"{name}: الحالية مقابل السابقة", "الحالية", "السابقة",
             [
-                new("Sessions", cur.Sessions, prev.Sessions, "int"),
+                new("جلسات التعلم", cur.Sessions, prev.Sessions, "int"),
                 new("دقة المحاولة الأولى", cur.FirstAttemptAccuracy, prev.FirstAttemptAccuracy, "pct"),
                 new("Overall Accuracy", cur.OverallAccuracy, prev.OverallAccuracy, "pct"),
                 new("Pass Rate", cur.PassRate, prev.PassRate, "pct"),
@@ -433,11 +432,11 @@ public static partial class IntelInquiry
             }).ToList();
             b.Charts.Add(new($"level_{name.ToLowerInvariant()}", "bar", $"دقة المحاولة الأولى حسب مستوى المحتوى — {name}", "pct",
                 byLevel.Select(x => x.level).ToList(), [new("الدقة", byLevel.Select(x => x.accuracy).ToList())],
-                string.Join(" · ", byLevel.Select(x => $"{x.level}: {x.count} Sessions"))));
+                string.Join(" · ", byLevel.Select(x => $"{x.level}: {x.count} تمارين"))));
             var hardest = byLevel.Where(x => x.count >= 2 && x.accuracy is not null).OrderBy(x => x.accuracy).FirstOrDefault();
             if (hardest.level is not null && byLevel.Count > 1)
             {
-                b.Where.Add(new("المستوى", hardest.level, $"أدنى دقة: {Pct(hardest.accuracy)} في {hardest.count} Sessions"));
+                b.Where.Add(new("المستوى", hardest.level, $"أدنى دقة: {Pct(hardest.accuracy)} في {hardest.count} تمارين"));
                 b.Findings.Add($"في {name}، أدنى دقة عند مستوى {hardest.level} ({Pct(hardest.accuracy)}).");
             }
         }
@@ -659,7 +658,7 @@ public static partial class IntelInquiry
         var series = IntelMetrics.Engagement(b.Scope);
         b.Charts.Add(new("engagement", "line", "المستخدمون النشطون والـSessions يوميًا", "int",
             series.Select(p => p.Date[5..]).ToList(),
-            [new("نشطون", series.Select(p => (double?)p.ActiveUsers).ToList()), new("Sessions", series.Select(p => (double?)p.Sessions).ToList())]));
+            [new("نشطون", series.Select(p => (double?)p.ActiveUsers).ToList()), new("جلسات التعلم", series.Select(p => (double?)p.Sessions).ToList())]));
     }
 
     private static void NewVersusEstablished(Builder b)
@@ -700,7 +699,7 @@ public static partial class IntelInquiry
         }).ToList();
         b.Charts.Add(new("translation_accuracy", "bar", "دقة Reading حسب عدد الترجمات المفتوحة في الـSession", "pct",
             acc.Select(a => a.Label).ToList(), [new("دقة المحاولة الأولى", acc.Select(a => a.accuracy).ToList())],
-            string.Join(" · ", acc.Select(a => $"{a.Label}: {a.sessions} Sessions"))));
+            string.Join(" · ", acc.Select(a => $"{a.Label}: {a.sessions} تمارين"))));
         if (acc[0].accuracy is { } none && acc[2].accuracy is { } many && acc[2].sessions >= 2)
             b.Findings.Add($"Sessions بأربع ترجمات أو أكثر دقتها {many:P0} مقابل {none:P0} بلا ترجمة — ارتباط وليس بالضرورة سببًا.");
         if (events.Count == 0) b.Findings.Add("لا توجد أحداث ترجمة بعد؛ تُسجَّل من إصدار التطبيق الذي يرسلها.");
@@ -757,12 +756,12 @@ public static partial class IntelInquiry
             var items = ss.SelectMany(s => s.Items).Where(i => i.FirstAttemptCorrect != null).ToList();
             return IntelMetrics.Ratio(items.Count(i => i.FirstAttemptCorrect == true), items.Count);
         }
-        b.Evidence.Add(new($"دقة المحاولة الأولى عند {level}", Acc(sessions), "pct", $"{sessions.Count} Sessions"));
-        b.Evidence.Add(new("دقة المحاولة الأولى في المستويات الأخرى", Acc(others), "pct", $"{others.Count} Sessions"));
+        b.Evidence.Add(new($"دقة المحاولة الأولى عند {level}", Acc(sessions), "pct", $"{sessions.Count} تمارين"));
+        b.Evidence.Add(new("دقة المحاولة الأولى في المستويات الأخرى", Acc(others), "pct", $"{others.Count} تمارين"));
         b.Evidence.Add(new($"الانسحاب عند {level}", IntelMetrics.Ratio(sessions.Count(b.Scope.Data.IsStale), sessions.Count), "pct"));
         var lowered = b.Scope.LevelChanges.Count(l => b.Scope.Period.Contains(l.CreatedAt) && l.PreviousLevel?.ToWire().StartsWith(level) == true && l.NewLevel < l.PreviousLevel);
         b.Evidence.Add(new($"مرات الخفض من {level}", lowered, "int"));
-        b.Where.Add(new("المستوى", level, $"{sessions.Count} Sessions في الفترة"));
+        b.Where.Add(new("المستوى", level, $"{sessions.Count} تمارين في الفترة"));
         if (Acc(sessions) is { } a && Acc(others) is { } o && o - a >= 0.1)
             b.Findings.Add($"الدقة عند {level} أقل بـ{(o - a) * 100:0} نقطة من بقية المستويات.");
     }

@@ -22,7 +22,7 @@ handler re-checks, audit trail in `admin_audit_events`. The AI service's
 |---|---|
 | Users, accounts, levels | `users`, `user_skill_levels`, `user_interests`, `placement_sessions/answers`, `level_changes` |
 | Words and their stages | `words`, `word_skill_states`, `word_events` (Added, SkillStarted/Passed/Failed, BecameMature, EnteredActive, ExposureIncremented, Archived, Deleted, MeaningChanged), `word_exposures` |
-| Sessions, questions, attempts | `skill_sessions` (skill, `LevelUsed`, content, prompt version, AI fallback), `session_items` (attempts, first-attempt result), `analytics_events: answer_submitted` (each attempt, elapsed ms) |
+| Sessions, questions, attempts | `skill_sessions` (skill, `LevelUsed`, content, prompt version, AI fallback), `session_items` (attempts, first-attempt result), `analytics_events: skill_attempt_submitted` (each attempt, elapsed ms) |
 | AI judgements and calls | `analytics_events: writing_evaluated, speaking_turn, speaking_word_evaluated, ai_call` |
 | Reviews | `weekly_reviews`, `weekly_review_items`, `review_answered` |
 | Screen behaviour | `analytics_events` from the phone: app open/background, screens, translation, audio, hints, exits, notification opened, API errors |

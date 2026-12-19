@@ -27,15 +27,17 @@ public static class IntelDay
         var words = data.WordsOf(user.Id);
         var decisions = words.SelectMany(w => w.Events)
             .Where(e => On(e.CreatedAt) && e.Type is WordEventType.SkillPassed or WordEventType.SkillFailed).ToList();
-        var screen = IntelMetrics.ScreenTime(data.EventsOf(user.Id));
+        var learning = data.LearningOf(user.Id).Where(l => On(l.StartedAt)).ToList();
+        var usage = data.UsageOf(user.Id);
+        var window = new IntelPeriod(data.StartOf(day), data.StartOf(day.AddDays(1)));
         var abandoned = events.Count(e => e.Name == AnalyticsEventNames.SessionAbandoned);
         var client = events.Any(e => e.Source == AnalyticsSource.Client);
 
         var items = sessions.SelectMany(s => s.Items).Where(i => i.Attempts > 0).ToList();
         var firstKnown = items.Where(i => i.FirstAttemptCorrect is not null).ToList();
 
-        double? Ms(IEnumerable<Domain.Sessions.SkillSession> list) =>
-            list.Select(s => IntelMetrics.LearningMs(data, s, screen)).OfType<double>().ToList() is { Count: > 0 } t ? t.Sum() : null;
+        double? Ms(IEnumerable<LearningSession> list) =>
+            list.Select(l => data.LearningMs(l.Id)).OfType<double>().ToList() is { Count: > 0 } t ? t.Sum() : null;
 
         var skills = IntelMetrics.Skills.Select(skill =>
         {
@@ -46,11 +48,12 @@ public static class IntelDay
             return new
             {
                 skill = IntelMetrics.Wire(skill),
-                sessions = mine.Count(s => !s.IsPractice),
+                sessions = learning.Count(l => l.Skill == skill),
+                started = mine.Count(s => !s.IsPractice),
                 practice = mine.Count(s => s.IsPractice),
                 completed = mine.Count(s => s.IsComplete),
                 abandoned = events.Count(e => e.Name == AnalyticsEventNames.SessionAbandoned && e.Skill == skill),
-                learningMs = Ms(mine),
+                learningMs = Ms(learning.Where(l => l.Skill == skill)),
                 questions = its.Count,
                 attempts = its.Sum(i => i.Attempts),
                 firstAttemptAccuracy = IntelMetrics.Ratio(known.Count(i => i.FirstAttemptCorrect == true), known.Count),
@@ -58,7 +61,7 @@ public static class IntelDay
                 failed = dec.Count(e => e.Type == WordEventType.SkillFailed),
                 levels = mine.Select(s => s.LevelUsed.ToWire()).Distinct().ToList(),
             };
-        }).Where(s => s.sessions + s.practice + s.abandoned + s.passed + s.failed > 0).ToList();
+        }).Where(s => s.sessions + s.started + s.practice + s.abandoned + s.passed + s.failed > 0).ToList();
 
         var timeline = IntelTimeline.For(data, user, verbose: true, limit: int.MaxValue)
             .Where(e => On(e.At)).ToList();
@@ -69,11 +72,12 @@ public static class IntelDay
             phoneReported = client,
             summary = new
             {
-                appOpens = client ? events.Count(e => e.Name == AnalyticsEventNames.AppOpened) : (int?)null,
-                appSessions = client ? events.Select(e => e.AppSessionId).Where(a => a != null).Distinct().Count() : (int?)null,
-                appMs = client ? events.Where(e => e.Name == AnalyticsEventNames.AppBackgrounded).Sum(e => (double)(e.DurationMs ?? 0)) : (double?)null,
-                learningMs = Ms(sessions),
-                sessions = real.Count,
+                appOpens = client ? usage.Opens.Count(On) : (int?)null,
+                appSessions = client ? usage.Sessions.Count(v => v.Phone && On(v.From)) : (int?)null,
+                appMs = client ? usage.OnScreenMs(window) : (double?)null,
+                learningMs = Ms(learning),
+                sessions = learning.Count,
+                started = real.Count + abandoned,
                 practice = sessions.Count - real.Count,
                 completed = real.Count(s => s.IsComplete),
                 abandoned,

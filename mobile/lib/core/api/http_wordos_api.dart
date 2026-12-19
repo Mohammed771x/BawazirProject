@@ -18,6 +18,7 @@ class HttpWordOsApi implements WordOsApi {
     required this.tokenReader,
     this.refreshTokenReader,
     this.languageReader,
+    this.appSessionReader,
     this.onRefreshed,
     this.onUnauthorized,
     this.onChanged,
@@ -64,6 +65,14 @@ class HttpWordOsApi implements WordOsApi {
           if (language != null && language.isNotEmpty) {
             options.headers['Accept-Language'] = language;
           }
+
+          // Which visit this request is part of, so what the server records
+          // about it — an answer, a word added — belongs to the same session
+          // as what the phone reports (ADR-143).
+          final session = appSessionReader?.call();
+          if (session != null) options.headers['X-WordOS-Session'] = session;
+          options.headers['X-WordOS-Version'] = AppEnvironment.version;
+          options.headers['X-WordOS-Platform'] = AppEnvironment.platformName;
 
           handler.next(options);
         },
@@ -152,6 +161,9 @@ class HttpWordOsApi implements WordOsApi {
   /// The language tag the learner is reading the app in, read per request so
   /// switching language in Settings takes effect on the next call.
   final String? Function()? languageReader;
+
+  /// The application session the phone is in, for the server's own events.
+  final String? Function()? appSessionReader;
 
   /// Hands back the rotated pair. The store, not this class, persists them.
   final void Function(String token, String? refreshToken)? onRefreshed;
@@ -892,16 +904,28 @@ class HttpWordOsApi implements WordOsApi {
   }
 
   @override
-  Future<void> trackEvents(List<ClientEvent> events) async {
-    if (events.isEmpty) return;
+  Future<int?> trackEvents(List<ClientEvent> events) async {
+    if (events.isEmpty) return null;
     // Straight to Dio, not `_post`: telemetry changes nothing a screen shows,
     // so it must not announce a change (ADR-094), and its own failure must not
     // be reported as an api_error event about itself.
-    await _dio.post<dynamic>('/events', data: {
-      'events': [for (final e in events) e.toJson()],
-      'appVersion': AppEnvironment.version,
-      'platform': AppEnvironment.platformName,
-    });
+    try {
+      final response = await _dio.post<dynamic>('/events', data: {
+        'events': [for (final e in events) e.toJson()],
+        'appVersion': AppEnvironment.version,
+        'platform': AppEnvironment.platformName,
+        // What this phone's clock reads now, so the server can take out
+        // whatever it is wrong by and keep each event's real time.
+        'sentAt': DateTime.now().toUtc().toIso8601String(),
+      });
+      return (_asMap(response)['sessionTimeoutMinutes'] as num?)?.toInt();
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status != null && status >= 400 && status < 500 && status != 401 && status != 429) {
+        return null;
+      }
+      rethrow;
+    }
   }
 
   @override

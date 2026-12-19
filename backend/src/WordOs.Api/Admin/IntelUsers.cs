@@ -62,7 +62,7 @@ public static class UserRows
             u.CreatedAt,
             last,
             data.ActiveDaysOf(u.Id).Count,
-            data.SessionsOf(u.Id).Count(s => !s.IsPractice),
+            data.LearningOf(u.Id).Count,
             words.Count,
             words.Count(w => w.State is WordState.Active or WordState.Archived),
             IntelDataset.LevelOf(u)?.ToWire(),
@@ -90,66 +90,6 @@ public static class UserRows
 }
 
 /// <summary>
-/// The activation funnel (admin brief §7).
-/// </summary>
-/// <remarks>
-/// In WordOS a word becomes Mature and Active in the same instant — all five
-/// skills passed. Two stages that always coincide would be one stage drawn
-/// twice, so "first active word" here means a word that is Active <i>and has
-/// since been reused by the AI</i>: the point where the vocabulary started
-/// doing what Active Vocabulary is for.
-/// </remarks>
-public static class Funnel
-{
-    public static readonly IReadOnlyList<(string Key, string Label, string Hint)> Stages =
-    [
-        ("signup", "التسجيل", "أنشأ حسابًا"),
-        ("onboarding", "إكمال الإعداد", "أكمل الاهتمامات واختبار المستوى"),
-        ("first_word", "أول كلمة", "أضاف كلمة واحدة على الأقل"),
-        ("first_skill", "أول مهارة", "بدأ أول Session في أي مهارة"),
-        ("first_completed", "أول مهارة مكتملة", "أنهى Session حتى النهاية"),
-        ("second_session", "Session ثانية", "عاد وتعلم في يوم آخر"),
-        ("first_mastered", "أول كلمة متقنة", "اجتازت كلمة المهارات الخمس"),
-        ("first_active", "أول كلمة Active مستخدمة", "كلمة Active أعاد الـAI استخدامها"),
-    ];
-
-    public static string LabelOf(string key) =>
-        Stages.FirstOrDefault(s => s.Key == key).Label ?? key;
-
-    public static bool Reached(IntelDataset data, User u, string stage)
-    {
-        var words = data.WordsOf(u.Id);
-        var sessions = data.SessionsOf(u.Id).Where(s => !s.IsPractice).ToList();
-        return stage switch
-        {
-            "signup" => true,
-            "onboarding" => u.OnboardingStage == OnboardingStage.Complete,
-            "first_word" => words.Count > 0,
-            "first_skill" => sessions.Count > 0
-                             || data.EventsOf(u.Id).Any(e => e.Name == AnalyticsEventNames.SessionAbandoned),
-            "first_completed" => sessions.Any(s => s.IsComplete),
-            "second_session" => sessions.Select(s => data.Day(s.StartedAt)).Distinct().Count() >= 2,
-            "first_mastered" => words.Any(w => w.MaturedAt is not null),
-            "first_active" => words.Any(w => w.MaturedAt is not null
-                                             && w.Events.Any(e => e.Type == WordEventType.ExposureIncremented)),
-            _ => false,
-        };
-    }
-
-    /// <summary>The last stage this learner reached, in order.</summary>
-    public static string StageOf(IntelDataset data, User u)
-    {
-        var last = "signup";
-        foreach (var (key, _, _) in Stages)
-        {
-            if (!Reached(data, u, key)) break;
-            last = key;
-        }
-        return last;
-    }
-}
-
-/// <summary>
 /// "Users needing attention" (admin brief §24) — rules, not a score.
 /// </summary>
 /// <remarks>
@@ -164,13 +104,13 @@ public static class Attention
         ("recently_inactive", "توقف مؤخرًا", "كان نشطًا ثم انقطع"),
         ("high_abandonment", "انسحاب مرتفع", "يترك أكثر من نصف التمارين قبل نهايتها"),
         ("repeated_failures", "فشل متكرر", "فشل في نفس الكلمة أو المهارة مرات متتالية"),
-        ("long_sessions_low_progress", "وقت طويل وتقدم قليل", "Sessions طويلة دون اجتياز مهارات"),
-        ("very_short_sessions", "Sessions قصيرة جدًا", "يفتح التمرين ويغادره خلال ثوانٍ"),
+        ("long_sessions_low_progress", "وقت طويل وتقدم قليل", "تمارين طويلة دون اجتياز مهارات"),
+        ("very_short_sessions", "تمارين قصيرة جدًا", "يفتح التمرين ويغادره خلال ثوانٍ"),
         ("hoarder", "يضيف كثيرًا ويتقن قليلًا", "10 كلمات أو أكثر وأقل من 10% منها Active"),
         ("speaking_failure", "فشل متكرر في Speaking", "فشل في Speaking دون أي نجاح مؤخرًا"),
         ("notification_no_learning", "يفتح التنبيه ولا يتعلم", "فتح التذكير ولم يبدأ أي تمرين بعده"),
         ("high_overdue", "متأخرات كثيرة", "كلمات مستحقة لم تُراجع منذ أيام"),
-        ("ai_content_issue", "مشكلة محتملة في الـAI أو المحتوى", "Sessions استخدمت محتوى احتياطيًا أو فشل التقييم"),
+        ("ai_content_issue", "مشكلة محتملة في الـAI أو المحتوى", "تمارين استخدمت محتوى احتياطيًا أو فشل التقييم"),
     ];
 
     public static string LabelOf(string key) =>
@@ -198,10 +138,10 @@ public static class Attention
         }
 
         var abandoned = events.Count(e => e.Name == AnalyticsEventNames.SessionAbandoned
-                                          && now - e.OccurredAt <= TimeSpan.FromDays(30))
+                                          && IntelMetrics.Prop<bool?>(e, "practice") != true && now - e.OccurredAt <= TimeSpan.FromDays(30))
                         + recent.Count(data.IsStale);
         var started = recent.Count + events.Count(e => e.Name == AnalyticsEventNames.SessionAbandoned
-                                                      && now - e.OccurredAt <= TimeSpan.FromDays(30));
+                                                      && IntelMetrics.Prop<bool?>(e, "practice") != true && now - e.OccurredAt <= TimeSpan.FromDays(30));
         if (started >= 3 && abandoned * 2 >= started)
             reasons.Add(new("high_abandonment", $"ترك {abandoned} من {started} تمرينًا"));
 

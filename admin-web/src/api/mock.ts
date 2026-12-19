@@ -1,7 +1,7 @@
-import type { AdminApi } from './client'
+import type { AdminApi, FunnelQuery } from './client'
 import type {
   AiConversation, AiMessage, AttentionGroups, Behavior, ChangeDetail, ChangeInput, DayDetail, ChangeRow, CohortSide, DecisionDetail, DecisionInput,
-  DecisionRow, Definitions, Evaluation, FeedbackItem, FeedbackPage, Filters, FrictionDetail,
+  DecisionRow, Definitions, Evaluation, FeedbackItem, FeedbackPage, Filters, FrictionDetail, FunnelReport, FunnelResult, StopReason,
   FrictionItem, InquirySummary, Investigation, Kpi, Learning, MeasureDef, Meta, NotificationsPage, Overview, Retention, Session,
   Skill, SkillDetail, SkillSummary, TimelineEvent, User360, UserRow,
 } from './types'
@@ -72,7 +72,7 @@ function summary(skill: Skill, shift = 0): SkillSummary {
   const failed = Math.floor(passed * (1 - base[skill]) * (1 + shift))
   const questions = sessions * 6
   return {
-    skill, sessions, completed: sessions - abandoned - int(0, 4), abandoned, practice: int(0, 12), words: int(30, 120),
+    skill, sessions, started: sessions + 3, completed: sessions - abandoned - int(0, 4), abandoned, practice: int(0, 12), words: int(30, 120),
     questions, attempts: Math.floor(questions * 1.3), passed, failed,
     firstAttemptAccuracy: base[skill] - shift * 0.1, overallAccuracy: base[skill] - 0.08 - shift * 0.05,
     passRate: passed / (passed + failed), failRate: failed / (passed + failed), retryRate: 0.18 + r() * 0.2,
@@ -162,7 +162,8 @@ export class MockAdminApi implements AdminApi {
         kpi('wau', 'النشطون هذا الأسبوع', 612, 640, 'int'),
         kpi('mau', 'النشطون هذا الشهر', 1012, 934, 'int'),
         kpi('active_days', 'Active Days', 8420, 7810, 'int'),
-        kpi('sessions', 'Sessions', 12410, 11320, 'int'),
+        kpi('app_sessions', 'جلسات التطبيق', 18200, 17400, 'int'),
+        kpi('sessions', 'جلسات التعلم', 12410, 11320, 'int'),
         kpi('learning_time', 'وقت التعلم', 61240, 57110, 'min'),
         kpi('retention_d7', 'Retention D7', 0.42, 0.39, 'pct'),
       ],
@@ -170,8 +171,8 @@ export class MockAdminApi implements AdminApi {
         date: day(days - 1 - i), activeUsers: int(150, 260), sessions: int(300, 520), learningMinutes: int(1500, 2600), newUsers: int(2, 14),
       })),
       funnel: [
-        ['signup', 'التسجيل', 320], ['onboarding', 'إكمال الإعداد', 281], ['first_word', 'أول كلمة', 249], ['first_skill', 'أول مهارة', 221],
-        ['first_completed', 'أول مهارة مكتملة', 188], ['second_session', 'Session ثانية', 131], ['first_mastered', 'أول كلمة متقنة', 64], ['first_active', 'أول كلمة Active مستخدمة', 41],
+        ['registered', 'التسجيل', 320], ['first_word', 'أول كلمة', 249], ['first_practice', 'أول تمرين', 221],
+        ['first_skill_passed', 'أول مهارة مجتازة', 170], ['second_skill_passed', 'ثاني مهارة مجتازة', 98], ['first_active', 'أول كلمة Active', 41],
       ].map(([key, label, count], i, all) => ({
         key: key as string, label: label as string, hint: '', count: count as number, share: (count as number) / 320,
         dropOff: i === 0 ? null : 1 - (count as number) / (all[i - 1][2] as number),
@@ -185,7 +186,7 @@ export class MockAdminApi implements AdminApi {
       signals: [
         { severity: 'high', area: 'content', title: 'إعادة تشغيل الصوت في Listening', detail: 'متوسط 4.6 إعادات لكل Session مقابل 2.9 في الفترة السابقة', link: '/behavior/friction/listening_replay' },
         { severity: 'medium', area: 'ux', title: 'انسحاب مرتفع من SPEAKING', detail: '31% من التمارين لم تكتمل', link: '/learning/SPEAKING' },
-        { severity: 'medium', area: 'ux', title: 'أكبر تسرب في Activation: Session ثانية', detail: '30% لم يعودوا لليوم الثاني', link: '/' },
+        { severity: 'medium', area: 'ux', title: 'أكبر تسرب في Activation: أول كلمة Active', detail: '58% من المستخدمين لم يصلوا إلى هذه المرحلة', link: '/funnel' },
         { severity: 'low', area: 'feedback', title: '3 ملاحظات جديدة من المستخدمين', detail: 'لم تُقرأ بعد', link: '/feedback' },
       ],
     })
@@ -365,7 +366,7 @@ export class MockAdminApi implements AdminApi {
       key, label: key, size: int(40, 300),
       metrics: [
         { key: 'active_days', label: 'متوسط أيام النشاط', value: 6 + shift * 3, format: 'num' },
-        { key: 'sessions', label: 'متوسط Sessions', value: 14 + shift * 6, format: 'num' },
+        { key: 'sessions', label: 'متوسط جلسات التعلم', value: 14 + shift * 6, format: 'num' },
         { key: 'mastered', label: 'متوسط الكلمات المتقنة', value: 4 + shift * 2, format: 'num' },
         { key: 'd7', label: 'D7 Retention', value: 0.4 + shift * 0.1, format: 'pct' },
       ],
@@ -459,11 +460,11 @@ export class MockAdminApi implements AdminApi {
   day(_id: string, date: string): Promise<DayDetail> {
     return wait({
       date, phoneReported: true,
-      summary: { appOpens: 3, appSessions: 2, appMs: 1_260_000, learningMs: 840_000, sessions: 2, practice: 0, completed: 2, abandoned: 0, questions: 14, attempts: 17,
+      summary: { appOpens: 3, appSessions: 2, appMs: 1_260_000, learningMs: 840_000, sessions: 2, started: 2, practice: 0, completed: 2, abandoned: 0, questions: 14, attempts: 17,
         firstAttemptAccuracy: 0.79, passed: 4, failed: 1, wordsAdded: 2, enteredActive: 0, reviews: 0, translations: 5, replays: 2, hints: 0, notificationsOpened: 1 },
       skills: [
-        { skill: 'READING' as Skill, sessions: 1, practice: 0, completed: 1, abandoned: 0, learningMs: 480_000, questions: 8, attempts: 9, firstAttemptAccuracy: 0.88, passed: 3, failed: 0, levels: ['B1'] },
-        { skill: 'SPEAKING' as Skill, sessions: 1, practice: 0, completed: 1, abandoned: 0, learningMs: 360_000, questions: 6, attempts: 8, firstAttemptAccuracy: 0.67, passed: 1, failed: 1, levels: ['B1'] },
+        { skill: 'READING' as Skill, sessions: 1, started: 1, practice: 0, completed: 1, abandoned: 0, learningMs: 480_000, questions: 8, attempts: 9, firstAttemptAccuracy: 0.88, passed: 3, failed: 0, levels: ['B1'] },
+        { skill: 'SPEAKING' as Skill, sessions: 1, started: 1, practice: 0, completed: 1, abandoned: 0, learningMs: 360_000, questions: 6, attempts: 8, firstAttemptAccuracy: 0.67, passed: 1, failed: 1, levels: ['B1'] },
       ],
       wordsAdded: [{ id: 'w1', text: 'reliable', deleted: false }, { id: 'w2', text: 'vivid', deleted: false }],
       events: [],
@@ -478,7 +479,7 @@ export class MockAdminApi implements AdminApi {
     return this.ask(h.section, h.question, null, id)
   }
   definitions(): Promise<Definitions> {
-    return wait({ metrics: MOCK_METRICS, events: [{ name: 'answer_submitted', source: 'server' as const, where: 'analytics_events', meaning: 'كل محاولة إجابة' }],
+    return wait({ metrics: MOCK_METRICS, events: [{ name: 'skill_attempt_submitted', source: 'server' as const, where: 'analytics_events', meaning: 'كل محاولة إجابة' }],
       brief: [{ requested: 'notification_sent', status: 'partial' as const, where: 'reminders_planned', note: 'المخطط لا المرسل' }], thresholds: { minimumSample: 3 } })
   }
   notifications(): Promise<NotificationsPage> {
@@ -561,9 +562,58 @@ export class MockAdminApi implements AdminApi {
     return wait({
       configuration: { skillIntervalDays: 2, weeklyReviewPeriodDays: 7, weeklyReviewMaturityDays: 7, maxAttemptsPerItem: 3, reportingUtcOffsetHours: 3 },
       thresholds: { overdueDays: 3, abandonAfterHours: 24, inactiveDays: 3, sessionCapMinutes: 60, weakAccuracy: 0.6, minimumSample: 3 },
-      tracking: [{ name: 'answer_submitted', source: 'SERVER', count: 1200 }, { name: 'audio_replayed', source: 'CLIENT', count: 340 }],
+      tracking: [{ name: 'skill_attempt_submitted', source: 'SERVER', count: 1200 }, { name: 'audio_replayed', source: 'CLIENT', count: 340 }],
       versions: [{ version: '1.2.0', platform: 'ios', users: 140 }, { version: '1.2.0', platform: 'android', users: 210 }],
       admins: [{ name: 'Owner', email: 'owner@wordos.app', role: 'OWNER' }],
+    })
+  }
+  funnel(f: Filters, q: FunnelQuery = {}): Promise<FunnelReport> {
+    const build = (rows: [string, string, number][], reasons: StopReason[]): FunnelResult => {
+      const stages = rows.map(([key, label, count], i) => {
+        const before = i === 0 ? count : rows[i - 1][2]
+        const missing = before - count
+        const lost = Math.round(missing * 0.8)
+        return {
+          key, label, hint: '', count, conversion: i === 0 ? null : count / before, dropOff: i === 0 ? null : 1 - count / before, share: count / rows[0][2], missing, lost,
+          avgFromStartMs: i * 40 * 3_600_000, medianFromStartMs: i * 30 * 3_600_000, avgFromPreviousMs: i === 0 ? null : 40 * 3_600_000, medianFromPreviousMs: i === 0 ? null : 30 * 3_600_000, timeSample: count,
+          reasons: missing === 0 ? [] : reasons.map((r) => ({ ...r, count: r.lost ? lost : missing - lost })),
+        }
+      })
+      const at = stages.reduce((m, s, i) => (s.lost > stages[m].lost ? i : m), 1)
+      const worst = { from: stages[at - 1].key, fromLabel: stages[at - 1].label, to: stages[at].key, toLabel: stages[at].label, lost: stages[at].lost, reached: stages[at - 1].count, lossRate: stages[at].lost / stages[at - 1].count }
+      return { population: rows[0][2], tooRecent: 0, stages, mostLost: worst, steepest: worst }
+    }
+    const share = (count: number, of: number) => ({ count, of, rate: count / of })
+    return wait({
+      period: period(f), windowDays: q.window ?? null, minimumDaysToActive: 8, inactiveDays: 3, skill: null,
+      students: build([['registered', 'التسجيل', 320], ['first_word', 'أول كلمة', 249], ['first_practice', 'أول تمرين', 221], ['first_skill_passed', 'أول مهارة مجتازة', 170], ['second_skill_passed', 'ثاني مهارة مجتازة', 98], ['first_active', 'أول كلمة Active', 41]],
+        [{ key: 'gone', label: 'توقف', count: 0, lost: true }, { key: 'still_active', label: 'ما زال نشطًا', count: 0, lost: false }]),
+      words: build([['added', 'أُضيفت', 3120], ['meaning', 'اختير معناها', 3120], ['first_started', 'بدأ أول تمرين', 2600], ['first_passed', 'اجتازت أول مهارة', 2100], ['second_passed', 'اجتازت ثاني مهارة', 1500], ['all_passed', 'اجتازت المهارات الخمس', 620], ['activated', 'أصبحت Active', 620]],
+        [{ key: 'learner_stopped', label: 'المتعلم توقف عن التطبيق', count: 0, lost: true }, { key: 'waiting', label: 'تنتظر الفجوة الزمنية', count: 0, lost: false }]),
+      wordLoss: [{ key: 'learner_stopped', label: 'المتعلم توقف عن التطبيق', count: 1400, lost: true }, { key: 'struggling', label: 'المتعلم نشط والكلمة تتعثر', count: 420, lost: true }, { key: 'not_practised', label: 'لم يُفتح تمرينها', count: 260, lost: true }, { key: 'deleted', label: 'حذفها المتعلم', count: 90, lost: true }, { key: 'waiting', label: 'تنتظر الفجوة', count: 330, lost: false }],
+      bySkill: SKILLS.map((skill, i) => ({ skill, position: i + 1, arrived: 3000 - i * 500, started: 2700 - i * 480, passed: 2500 - i * 470, students: 220 - i * 30, startRate: 0.9, passRate: 0.92, dropOff: 0.17, lost: 300, medianToStartMs: 50 * 3_600_000, medianToPassMs: 420_000, reasons: [{ key: 'learner_stopped', label: 'المتعلم توقف عن التطبيق', count: 300, lost: true }] })),
+      times: [{ key: 'registration_to_word', label: 'من التسجيل إلى أول كلمة', level: 'student' as const, sample: 249, avgMs: 9_000_000, medianMs: 600_000, p90Ms: 90_000_000, hint: '' }, { key: 'word_to_active', label: 'من إضافة الكلمة إلى Active', level: 'word' as const, sample: 620, avgMs: 1_300_000_000, medianMs: 1_000_000_000, p90Ms: 2_000_000_000, hint: '' }],
+      breakdowns: [{ key: 'platform', label: 'المنصة', note: 'أول منصة ظهر عليها المتعلم', rows: [{ value: 'android', label: 'android', size: 210, counts: [210, 160, 140, 105, 60, 24], reached: 0.11, mostLost: null }, { value: 'ios', label: 'ios', size: 110, counts: [110, 89, 81, 65, 38, 17], reached: 0.15, mostLost: null }] }],
+      cohorts: Array.from({ length: 5 }, (_, i) => ({ cohort: day(i * 7 + 6), until: day(i * 7), size: 60, measured: 60, open: i < 2, firstWord: share(47, 60), firstPractice: share(41, 60), firstSkill: share(32, 60), firstActive: share(i < 2 ? 0 : 9, 60), d1: share(24, 60), d7: share(15, 60), d30: i < 5 ? { count: 0, of: 0, rate: null } : share(9, 60) })),
+      retentionWindowDays: 3, platforms: ['android', 'ios'], versions: ['1.4.0', 'dev'], weeks: [day(6), day(13)],
+    })
+  }
+  stoppedStudents() {
+    return wait({ total: 4, rows: USERS.slice(0, 4) })
+  }
+  stoppedWords() {
+    return wait({ total: 1, words: [{ id: 'w1', text: 'reliable', meaning: 'موثوق', addedAt: iso(9), currentSkill: 'LISTENING' as Skill, reason: 'struggling', reasonLabel: 'المتعلم نشط والكلمة تتعثر', lost: true, userId: USERS[0].id, userName: USERS[0].name }] })
+  }
+  validation(days: number) {
+    return wait({
+      period: period({ days }), sessionTimeoutMinutes: 30, events: 5400,
+      checks: [
+        { key: 'duplicate_event_ids', label: 'معرّفات أحداث مكررة', status: 'ok' as const, count: 0, meaning: 'يمنعها فهرس فريد على EventId.', examples: [] },
+        { key: 'echoed_opens', label: 'فتح مكرر دون مغادرة التطبيق', status: 'warn' as const, count: 120, meaning: 'من إصدارات قديمة. لا يُعد في أي لوحة.', examples: ['app_open #1'] },
+      ],
+      comparison: [{ key: 'app_opens', label: 'مرات فتح التطبيق', format: 'int' as const, before: 300, after: 180, prevBefore: 170, prevAfter: 165, why: 'كان كل استعادة للتركيز تُعد فتحًا.' }],
+      echoesByVersion: [{ version: 'dev', platform: 'android', count: 120, users: 2 }],
+      echoesByUser: [{ id: USERS[0].id, name: USERS[0].name, count: 110 }],
     })
   }
   audit() {

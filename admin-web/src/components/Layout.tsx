@@ -1,6 +1,6 @@
 import {
   Activity, AlertOctagon, Bell, FlaskConical, Gavel, LayoutDashboard, LogOut, Menu, MessageSquareText, Moon, Repeat,
-  Bot, Settings, Sun, Users, GraduationCap,
+  Bot, Filter, Settings, Sun, Users, GraduationCap,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
@@ -12,6 +12,7 @@ import { initials } from './UserTable'
 
 const NAV = [
   { to: '/', label: 'نظرة عامة', icon: LayoutDashboard, end: true },
+  { to: '/funnel', label: 'قمع التعلم', icon: Filter },
   { to: '/users', label: 'المستخدمون', icon: Users },
   { to: '/learning', label: 'التعلم والمهارات', icon: GraduationCap },
   { to: '/behavior', label: 'سلوك المستخدم وUX', icon: Activity },

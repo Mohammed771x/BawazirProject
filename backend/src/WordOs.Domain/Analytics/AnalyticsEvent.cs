@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using WordOs.Domain.Common;
 
 namespace WordOs.Domain.Analytics;
@@ -44,6 +46,18 @@ public class AnalyticsEvent
 
     public long Id { get; private set; }
 
+    /// <summary>
+    /// The event's own identity, unique across the table (ADR-143).
+    /// </summary>
+    /// <remarks>
+    /// What makes delivery safe to repeat. The phone makes one when the thing
+    /// happens, so the same batch sent twice is stored once; the server derives
+    /// one from <i>what</i> happened (<see cref="AnalyticsEventId.From"/>), so
+    /// one answer, one activation or one session start cannot be written twice
+    /// whatever called the code that writes it.
+    /// </remarks>
+    public Guid EventId { get; private set; }
+
     public Guid UserId { get; private set; }
 
     /// <summary>A name from <see cref="AnalyticsEventNames"/>, snake_case.</summary>
@@ -58,15 +72,17 @@ public class AnalyticsEvent
     public DateTimeOffset ReceivedAt { get; private set; }
 
     /// <summary>
-    /// The phone's own id for one foreground stretch of the app.
+    /// The application session (<c>session_id</c> of the event schema).
     /// </summary>
     /// <remarks>
     /// Not a skill session: "app session" is what App Time is measured over,
-    /// and one of them can hold three lessons or none.
+    /// and one of them can hold three lessons or none. Builds before ADR-143
+    /// made a new id on every foreground, so counting distinct ids over-counts;
+    /// the admin area derives sessions from activity instead.
     /// </remarks>
     public string? AppSessionId { get; private set; }
 
-    /// <summary>The skill session or weekly review this was part of.</summary>
+    /// <summary>The learning session — skill session or weekly review — this was part of.</summary>
     public Guid? SessionId { get; private set; }
 
     public Guid? WordId { get; private set; }
@@ -110,13 +126,15 @@ public class AnalyticsEvent
         string? screen = null,
         string? appVersion = null,
         string? platform = null,
-        string? propsJson = null)
+        string? propsJson = null,
+        Guid? eventId = null)
     {
         if (!AnalyticsEventNames.IsKnown(name))
             throw new ArgumentException($"Unknown analytics event '{name}'.", nameof(name));
 
         return new AnalyticsEvent
         {
+            EventId = eventId is { } given && given != Guid.Empty ? given : Guid.CreateVersion7(),
             UserId = userId,
             Name = name,
             Source = source,
@@ -139,6 +157,15 @@ public class AnalyticsEvent
         };
     }
 
+    /// <summary>
+    /// Reads a row written under a name since replaced as its current name.
+    /// </summary>
+    /// <remarks>
+    /// The migration renames history, but an API still running the old build
+    /// between the migration and the deploy writes the old name once more.
+    /// </remarks>
+    public void UseCanonicalName() => Name = AnalyticsEventNames.Canonical(Name);
+
     private static string? Bounded(string? value, int max)
     {
         var text = value?.Trim();
@@ -148,21 +175,40 @@ public class AnalyticsEvent
 }
 
 /// <summary>
-/// The closed list of event names (admin brief §31).
+/// Identities derived from what an event is about (ADR-143).
+/// </summary>
+/// <remarks>
+/// The MD5 of a readable key, read as a UUID. Not security — it is a stable
+/// name — and MD5 because PostgreSQL computes the same value with
+/// <c>md5(key)::uuid</c>, which is how the migration gives history the ids the
+/// running service would have given it.
+/// </remarks>
+public static class AnalyticsEventId
+{
+    public static Guid From(string name, params object[] subject) =>
+        Guid.ParseExact(
+            Convert.ToHexStringLower(MD5.HashData(
+                Encoding.UTF8.GetBytes($"{name}:{string.Join(':', subject)}"))), "N");
+}
+
+/// <summary>
+/// The closed list of event names (admin brief §31, standardised in ADR-143).
 /// </summary>
 /// <remarks>
 /// Closed on purpose. An open string is how an events table fills with
 /// <c>translationOpened</c>, <c>translation_open</c> and <c>tr_open</c>, each
-/// a third of the truth. Events the schema already records elsewhere —
-/// <c>word_added</c>, <c>skill_passed</c>, <c>level_changed</c>,
-/// <c>weekly_review_completed</c> — are deliberately absent: the admin API
-/// reads them from where they already live (§32).
+/// a third of the truth. Every name, who writes it, when, and what it must
+/// carry is in <c>docs/11-EVENT-DICTIONARY.md</c>.
 /// </remarks>
 public static class AnalyticsEventNames
 {
-    // ── Written by the phone ────────────────────────────────────────────────
-    public const string AppOpened = "app_opened";
-    public const string AppBackgrounded = "app_backgrounded";
+    // ── Written by the phone: what only the phone can see ───────────────────
+    /// <summary>The app entered the foreground from the background, or started.</summary>
+    public const string AppOpen = "app_open";
+    public const string AppBackground = "app_background";
+    /// <summary>One application session began (ADR-143: timeout from the server).</summary>
+    public const string SessionStart = "session_start";
+    public const string SessionEnd = "session_end";
     public const string ScreenViewed = "screen_viewed";
     public const string ScreenLeft = "screen_left";
     public const string TranslationOpened = "translation_opened";
@@ -177,8 +223,25 @@ public static class AnalyticsEventNames
     public const string ApiError = "api_error";
     public const string EmptyStateShown = "empty_state_shown";
 
-    // ── Written by the server ───────────────────────────────────────────────
-    public const string AnswerSubmitted = "answer_submitted";
+    // ── Written by the server: official learning transitions ────────────────
+    //
+    // Each is written in the same transaction as the change it reports, so it
+    // exists exactly when the change does. No phone may send one.
+    public const string WordAdded = "word_added";
+    /// <summary>A skill exercise was opened and its content built.</summary>
+    public const string PracticeStarted = "practice_started";
+    /// <summary>The first answer of an exercise or review — learning, not looking.</summary>
+    public const string LearningSessionStarted = "learning_session_started";
+    public const string LearningSessionEnded = "learning_session_ended";
+    /// <summary>Every answer handed in for judgement, at every skill.</summary>
+    public const string SkillAttemptSubmitted = "skill_attempt_submitted";
+    public const string SkillPassed = "skill_passed";
+    public const string SkillFailed = "skill_failed";
+    public const string SkillRetryStarted = "skill_retry_started";
+    public const string ReviewCompleted = "review_completed";
+    public const string WordActivated = "word_activated";
+
+    // ── Written by the server: detail behind a judgement ────────────────────
     public const string WritingEvaluated = "writing_evaluated";
     public const string SpeakingTurn = "speaking_turn";
     public const string SpeakingWordEvaluated = "speaking_word_evaluated";
@@ -186,9 +249,10 @@ public static class AnalyticsEventNames
     public const string AiCall = "ai_call";
 
     /// <summary>
-    /// A session the learner walked away from. Written before the row is
+    /// An exercise the learner walked away from. Written before the row is
     /// removed — abandoning deletes the session, so without this the only
-    /// trace of an abandoned exercise was its absence.
+    /// trace of an abandoned exercise was its absence. Covers exercises nobody
+    /// answered anything in, which <see cref="LearningSessionEnded"/> does not.
     /// </summary>
     public const string SessionAbandoned = "session_abandoned";
 
@@ -203,7 +267,7 @@ public static class AnalyticsEventNames
     /// <summary>What a phone is allowed to send. Server events are not on it.</summary>
     public static readonly IReadOnlySet<string> ClientNames = new HashSet<string>
     {
-        AppOpened, AppBackgrounded, ScreenViewed, ScreenLeft,
+        AppOpen, AppBackground, SessionStart, SessionEnd, ScreenViewed, ScreenLeft,
         TranslationOpened, AudioPlayed, AudioReplayed, AudioPaused, AudioCompleted,
         HintUsed, FeedbackViewed, ExerciseExited, NotificationOpened,
         ApiError, EmptyStateShown,
@@ -211,8 +275,53 @@ public static class AnalyticsEventNames
 
     public static readonly IReadOnlySet<string> ServerNames = new HashSet<string>
     {
-        AnswerSubmitted, WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated,
+        WordAdded, PracticeStarted, LearningSessionStarted, LearningSessionEnded,
+        SkillAttemptSubmitted, SkillPassed, SkillFailed, SkillRetryStarted,
+        ReviewCompleted, WordActivated,
+        WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated,
         ReviewAnswered, AiCall, SessionAbandoned, RemindersPlanned,
+    };
+
+    /// <summary>
+    /// Names the app used before ADR-143. Installed builds keep sending them.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> Renamed = new Dictionary<string, string>
+    {
+        ["app_opened"] = AppOpen,
+        ["app_backgrounded"] = AppBackground,
+        ["answer_submitted"] = SkillAttemptSubmitted,
+    };
+
+    public static string Canonical(string name) => Renamed.GetValueOrDefault(name, name);
+
+    /// <summary>
+    /// Server events a learner's own action caused, as opposed to the server
+    /// talking to itself — what counts as "still using the app" when a session
+    /// is measured.
+    /// </summary>
+    public static bool IsLearnerAction(AnalyticsEvent e) =>
+        e.Source == AnalyticsSource.Client
+            ? e.Name != SessionEnd
+            : e.Name is not (AiCall or RemindersPlanned);
+
+    /// <summary>Events that mean nothing without the learning session they belong to.</summary>
+    public static readonly IReadOnlySet<string> NeedLearningSession = new HashSet<string>
+    {
+        PracticeStarted, LearningSessionStarted, LearningSessionEnded, SkillAttemptSubmitted,
+        SkillRetryStarted, ReviewCompleted, SessionAbandoned,
+        WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated, ReviewAnswered,
+    };
+
+    public static readonly IReadOnlySet<string> NeedWord = new HashSet<string>
+    {
+        WordAdded, WordActivated, SkillPassed, SkillFailed, SkillRetryStarted,
+        WritingEvaluated, SpeakingWordEvaluated, ReviewAnswered,
+    };
+
+    public static readonly IReadOnlySet<string> NeedSkill = new HashSet<string>
+    {
+        PracticeStarted, SkillAttemptSubmitted, SkillPassed, SkillFailed, SkillRetryStarted,
+        SessionAbandoned, WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated,
     };
 
     public static bool IsKnown(string name) =>

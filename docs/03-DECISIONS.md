@@ -7006,3 +7006,101 @@ a lost reply is retried at once, a 429 is not retried) and
 `test/stay_signed_in_test.dart` (4: no signal at launch, an unreadable
 Keychain, a refused session still ends, another account reachable offline).
 The two interceptor tests fail on the previous code.
+
+## ADR-143 — One definition per event: an open is an arrival, a learning session begins with an answer
+
+**Status:** accepted · **Date:** 2026-12-19
+
+**Report.** The product owner's dashboard: 10,224 app opens in a period with 6
+learning sessions, against 75 sessions in the period before.
+
+### What was found
+
+The app took `resumed` for "the learner came back". It means "the app has focus",
+so a notification shade or a dialog counted as an open. Each `resumed` also asked
+for the notification permission, and on Android, once refused, asking opens a
+system screen whose closing is another `resumed`. Measured on an emulator: 10
+shades made 10 opens, and 25 dismissed dialogs made 26. The full list of defects,
+with before and after, is in `docs/12-TRACKING-VALIDATION-REPORT.md`.
+
+### Decided
+
+1. **Two sessions, never mixed.** An application session is a visit, and ends
+   after `AdminIntel:SessionTimeoutMinutes` (30) of silence. A learning session
+   is an exercise or weekly review, and begins with its **first answer**. Opening
+   a lesson is `practice_started` and is not counted as learning.
+2. **One event, one row.** `EventId` is unique. The phone makes one per event and
+   keeps a batch until it is acknowledged. The server derives one from what
+   happened, so a second copy of an answer is refused by the index and everything
+   it changed rolls back with it.
+3. **The server writes every learning outcome,** in the transaction of the change.
+   This amends ADR-125, which kept facts held by other tables out of the log.
+   They are now in it as well, because a standard log with holes is not one. The
+   tables stay the source of truth, and a check compares the two.
+4. **`skill_failed` is the skill, not the question.** The brief says "when an
+   attempt fails". In WordOS a wrong answer comes back within the same exercise,
+   and the skill is judged once at its end. A wrong answer is
+   `skill_attempt_submitted` with `fail`.
+5. **History is read by the new rules, not rewritten.** Repeated opens stay in the
+   table and are left out by `AppUsage`, the only code that counts opens. Old
+   builds will keep sending them for weeks, so ingest also drops them.
+6. **The notification permission is checked on every return and asked for once**
+   per run of the app, or again when the learner switches reminders on.
+7. **The phone remembers its current visit** (`AppPreferences.lastVisit`), so
+   being killed in the background does not make one visit into two. It is
+   telemetry about the device, not learning state (R4).
+
+### Consequences
+
+- **Migration `StandardAnalyticsEvents`**: adds `EventId`, renames three events,
+  and writes the missing learning events from the tables that hold them. Every
+  added row is marked `backfilled`, and `Down` removes exactly those. Apply it
+  **just before** the deploy: what the old API records in between has no standard
+  event, and the report would show the difference.
+- **No AI cost.** One small extra request per app open. The table grows by a few
+  rows per exercise.
+- "Sessions" on the admin site is now "جلسات التعلم" and will not match older
+  screenshots. The metric dictionary carries the date its definition changed.
+- The fix for the loop is in the app. Until a phone updates, the server only
+  stops counting it.
+- Tests: `StandardEventsTests.cs` (15) and `test/analytics_events_test.dart` (10).
+
+## ADR-144 — One learning funnel: students by registration, words by addition, and lost is not the same as not yet
+
+**Status:** accepted · **Date:** 2026-12-19
+
+**Asked for.** A student funnel from registration to the first Active word, a word
+funnel beside it, times, drop-off, filters and cohorts, so that the product owner
+can say which step loses the most students and which loses the most words.
+
+### Decided
+
+1. **The old activation funnel is replaced, not joined.** The Overview had eight
+   stages (ADR-125), among them "finished setup" and "came back another day". Two
+   activation funnels with different stages would give two answers. Setup is now a
+   reason for not adding a word, and coming back is learning retention.
+2. **"First practice" is an exercise opened,** as `practice_started` is defined
+   (ADR-143). Opening and not answering is a reason for not passing.
+3. **"Second skill" is a different skill,** not a second word at the same one.
+4. **Drop-off is arithmetic, loss is a judgement.** A word waiting out its
+   two-day gap has dropped off and is not lost. The worst step is chosen by loss,
+   in numbers, with the steepest by share named beside it when it is another one.
+5. **A fixed window is offered, and "until now" is the default.** With a window,
+   learners too new for it are left out rather than counted as failures.
+6. **Version and platform are the first seen.** The latest would put everyone who
+   stayed into the newest release.
+7. **Learning retention has its own name and a three-day window,** because the
+   pipeline's own gap is two days. Retention (return to the app) is unchanged.
+8. **`first_skill` is renamed** to `first_skill_passed`. In the old funnel it meant
+   "answered in an exercise". `funnel:` segment keys follow the new stages, so a
+   saved link with an old key matches nobody.
+
+### Consequences
+
+- No migration of its own, no AI cost and no app change. It reads what ADR-143
+  records, so that migration must be applied first.
+- Three dictionary metrics: `learning_retention_d1`, `_d7`, `_d30`. One tool for
+  WordOS AI: `funnel`.
+- `platform`, `version` and `cohort` are global filters. They are chosen on the
+  funnel page, and shown on any page they affect.
+- Reference: `docs/13-LEARNING-FUNNEL.md`. Tests: `FunnelTests.cs` (13).

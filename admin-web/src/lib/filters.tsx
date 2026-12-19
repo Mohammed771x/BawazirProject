@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import type { Filters } from '../api/types'
 
-const KEYS = ['days', 'from', 'to', 'level', 'skill', 'interest', 'status', 'segment'] as const
+const KEYS = ['days', 'from', 'to', 'level', 'skill', 'interest', 'status', 'segment', 'platform', 'version', 'cohort'] as const
 
 /**
  * The global filters (admin brief §29), kept in the URL.

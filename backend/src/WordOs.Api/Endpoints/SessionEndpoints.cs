@@ -3,7 +3,9 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.Extensions.Options;
 using Npgsql;
+using WordOs.Api.Admin;
 using WordOs.Application.Abstractions;
 using WordOs.Application.Sessions;
 using WordOs.Application.Words;
@@ -525,6 +527,7 @@ public static class SessionEndpoints
         WordOsDbContext db,
         IAiContentService ai,
         WordOsConfiguration config,
+        IOptions<AdminIntelOptions> intel,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -660,6 +663,8 @@ public static class SessionEndpoints
         // the same story; they are, because both are this one request.
         if (open is not null)
         {
+            await ServerEvents.LearningEndedAsync(db, open.UserId, open.Id, open.Skill, "skill",
+                open.IsPractice, "replaced", open.StartedAt, now, SessionTimeout(intel), ct);
             db.SkillSessions.Remove(open);
             await db.SaveChangesAsync(ct);
         }
@@ -842,6 +847,27 @@ public static class SessionEndpoints
 
         foreach (var word in due) word.RecordSkillStarted(skillType, now);
 
+        // Here and not where the slot was claimed: an exercise whose content
+        // failed to build was never put in front of anybody (ADR-143).
+        ServerEvents.Add(db, userId.Value, AnalyticsEventNames.PracticeStarted, now,
+            sessionId: session.Id, skill: skillType,
+            level: skillType == SkillType.Spelling ? null : contentLevel,
+            props: new { practice = isPractice, words = due.Count },
+            eventId: AnalyticsEventId.From(AnalyticsEventNames.PracticeStarted, session.Id));
+
+        // A word back at a skill it has been judged at before. The attempt is
+        // the one now beginning, counted over the word's whole time there.
+        if (!isPractice)
+        {
+            foreach (var word in due.Where(w => w.SkillState(skillType).Attempts > 0))
+            {
+                ServerEvents.Add(db, userId.Value, AnalyticsEventNames.SkillRetryStarted, now,
+                    sessionId: session.Id, wordId: word.Id, skill: skillType,
+                    attempt: word.SkillState(skillType).Attempts + 1,
+                    eventId: AnalyticsEventId.From(AnalyticsEventNames.SkillRetryStarted, session.Id, word.Id));
+            }
+        }
+
         await db.SaveChangesAsync(ct);
 
         return Results.Ok(ToSessionResponse(session, due));
@@ -897,14 +923,11 @@ public static class SessionEndpoints
             item, isCorrect, config, session.ClearedCount);
 
         // The attempt itself, which the item keeps only as a count (ADR-125).
-        ServerEvents.Add(db, session.UserId, AnalyticsEventNames.AnswerSubmitted,
-            clock.GetUtcNow(),
-            sessionId: session.Id, wordId: item.WordId, skill: session.Skill,
-            attempt: item.Attempts, passed: isCorrect, durationMs: request.ElapsedMs,
-            level: session.Skill == SkillType.Spelling ? null : session.LevelUsed,
-            props: new { itemType = item.Type.ToWire(), requeued });
+        ServerEvents.Attempt(db, session, item.Id, item.WordId, item.Attempts,
+            session.Items.Sum(i => i.Attempts), isCorrect, request.ElapsedMs, clock.GetUtcNow(),
+            new { itemType = item.Type.ToWire(), requeued, practice = session.IsPractice });
 
-        await db.SaveChangesAsync(ct);
+        if (!await SaveAttemptAsync(db, ct)) return AlreadyAnswered();
 
         var word = item.WordId is null
             ? null
@@ -997,6 +1020,10 @@ public static class SessionEndpoints
         var requeued = session.RecordAttempt(
             item, passed, config, session.ClearedCount);
 
+        ServerEvents.Attempt(db, session, item.Id, item.WordId, item.Attempts,
+            session.Items.Sum(i => i.Attempts), passed, request.ElapsedMs, clock.GetUtcNow(),
+            new { itemType = item.Type.ToWire(), requeued, practice = session.IsPractice });
+
         // What the evaluator saw, which until now went to the phone and
         // nowhere else — so a failed sentence could not be told apart from a
         // missing word (ADR-125). Flags only; the sentence stays on the item.
@@ -1017,7 +1044,7 @@ public static class SessionEndpoints
                 requeued,
             });
 
-        await db.SaveChangesAsync(ct);
+        if (!await SaveAttemptAsync(db, ct)) return AlreadyAnswered();
 
         return Results.Ok(new
         {
@@ -1267,6 +1294,12 @@ public static class SessionEndpoints
         history.Add(new TranscriptEntry(true, turn.Reply));
         session.SetTranscript(JsonSerializer.Serialize(history));
 
+        ServerEvents.Attempt(db, session, "turn", wordId: null, learnerTurns, learnerTurns,
+            // A turn is not passed or failed; the conversation is, once, per
+            // word, when it ends.
+            passed: null, request.ElapsedMs, clock.GetUtcNow(),
+            new { itemType = "SPEAKING_TURN", practice = session.IsPractice });
+
         // One learner turn: how long it took them and whether it used a word
         // (ADR-125). The transcript keeps what was said; this keeps the shape.
         ServerEvents.Add(db, session.UserId, AnalyticsEventNames.SpeakingTurn,
@@ -1291,7 +1324,7 @@ public static class SessionEndpoints
         await CreditExposureAsync(
             db, session.Id, activeWords, turn.Reply, clock.GetUtcNow(), ct);
 
-        await db.SaveChangesAsync(ct);
+        if (!await SaveAttemptAsync(db, ct)) return AlreadyAnswered();
 
         return Results.Ok(new
         {
@@ -1312,6 +1345,7 @@ public static class SessionEndpoints
         IAiContentService ai,
         LevelEngine levels,
         WordOsConfiguration config,
+        IOptions<AdminIntelOptions> intel,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -1472,6 +1506,19 @@ public static class SessionEndpoints
             var outcome = word.ApplySessionResult(session.Skill, passed, config, now);
             if (passed) passedCount++;
 
+            ServerEvents.Add(db, session.UserId,
+                passed ? AnalyticsEventNames.SkillPassed : AnalyticsEventNames.SkillFailed, now,
+                sessionId: session.Id, wordId: word.Id, skill: session.Skill,
+                attempt: word.SkillState(session.Skill).Attempts, passed: passed,
+                level: session.Skill == SkillType.Spelling ? null : session.LevelUsed,
+                eventId: AnalyticsEventId.From(
+                    passed ? AnalyticsEventNames.SkillPassed : AnalyticsEventNames.SkillFailed, session.Id, word.Id));
+
+            if (outcome.BecameActive)
+                await ServerEvents.AddOnceAsync(db, session.UserId, AnalyticsEventNames.WordActivated, word.Id,
+                    now, ct, sessionId: session.Id, wordId: word.Id,
+                    props: new { daysSinceAdded = Math.Round((now - word.AddedAt).TotalDays, 1) });
+
             // What the conversation showed about this word, in the learner's
             // own words — computed for the verdict and, until now, thrown away.
             // A learner told only that a word failed has learned that they
@@ -1571,6 +1618,9 @@ public static class SessionEndpoints
         }
 
         session.Complete(now);
+        await ServerEvents.LearningEndedAsync(db, session.UserId, session.Id, session.Skill, "skill",
+            session.IsPractice, "completed", session.StartedAt, now, SessionTimeout(intel), ct,
+            session.Skill == SkillType.Spelling ? null : session.LevelUsed);
         db.ActivityEvents.Add(ActivityEvent.Record(
             session.UserId,
             session.IsPractice
@@ -1633,6 +1683,7 @@ public static class SessionEndpoints
         Guid id,
         ClaimsPrincipal principal,
         WordOsDbContext db,
+        IOptions<AdminIntelOptions> intel,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -1692,6 +1743,10 @@ public static class SessionEndpoints
                     practice = session.IsPractice,
                 });
 
+            await ServerEvents.LearningEndedAsync(db, session.UserId, session.Id, session.Skill, "skill",
+                session.IsPractice, "abandoned", session.StartedAt, now, SessionTimeout(intel), ct,
+                session.Skill == SkillType.Spelling ? null : session.LevelUsed);
+
             db.SkillSessions.Remove(session);
             await db.SaveChangesAsync(ct);
         }
@@ -1700,6 +1755,34 @@ public static class SessionEndpoints
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private static TimeSpan SessionTimeout(IOptions<AdminIntelOptions> intel) =>
+        TimeSpan.FromMinutes(intel.Value.SessionTimeoutMinutes);
+
+    /// <summary>
+    /// Saves an answer, or reports that the same answer is already saved.
+    /// </summary>
+    /// <remarks>
+    /// Two copies of one submission arriving together both see the question as
+    /// current. Their attempt event carries the same id — session, question,
+    /// attempt number — so the second is refused by the index and everything
+    /// it changed is rolled back with it: one answer, counted once (ADR-143).
+    /// </remarks>
+    internal static async Task<bool> SaveAttemptAsync(WordOsDbContext db, CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return true;
+        }
+        catch (DbUpdateException e) when (UniqueViolation.On(e, EventEndpoints.EventIdIndex))
+        {
+            return false;
+        }
+    }
+
+    internal static IResult AlreadyAnswered() => Problems.Conflict(
+        "ITEM_NOT_CURRENT", "That question is no longer the active one.");
 
     /// <summary>
     /// Credits an exposure for every Active word the generated content actually

@@ -1,6 +1,54 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// The application session this phone was last in (ADR-143).
+///
+/// Telemetry about the installation, not about the learner's progress: losing
+/// it costs one session being counted as two.
+class AppVisit {
+  const AppVisit({
+    required this.id,
+    required this.startedAt,
+    required this.lastSeenAt,
+    this.timeoutMinutes = defaultTimeoutMinutes,
+  });
+
+  /// Used until the server has said what it uses, on its first answer.
+  static const int defaultTimeoutMinutes = 30;
+
+  final String id;
+  final DateTime startedAt;
+  final DateTime lastSeenAt;
+  final int timeoutMinutes;
+
+  AppVisit copyWith({DateTime? lastSeenAt, int? timeoutMinutes}) => AppVisit(
+        id: id,
+        startedAt: startedAt,
+        lastSeenAt: lastSeenAt ?? this.lastSeenAt,
+        timeoutMinutes: timeoutMinutes ?? this.timeoutMinutes,
+      );
+
+  List<String> encode() => [
+        id,
+        startedAt.toUtc().toIso8601String(),
+        lastSeenAt.toUtc().toIso8601String(),
+        '$timeoutMinutes',
+      ];
+
+  static AppVisit? decode(List<String>? parts) {
+    if (parts == null || parts.length != 4) return null;
+    final started = DateTime.tryParse(parts[1]);
+    final seen = DateTime.tryParse(parts[2]);
+    if (started == null || seen == null) return null;
+    return AppVisit(
+      id: parts[0],
+      startedAt: started,
+      lastSeenAt: seen,
+      timeoutMinutes: int.tryParse(parts[3]) ?? defaultTimeoutMinutes,
+    );
+  }
+}
+
 /// Device-local *presentation* preferences — language and theme.
 ///
 /// Rule R4 says the device is never the source of truth for learning state.
@@ -74,6 +122,11 @@ abstract class AppPreferences {
 
   /// Every tour shows again — "Replay the tour" in Settings.
   Future<void> resetTours();
+
+  /// The application session this phone was last in, if it remembers one.
+  AppVisit? get lastVisit;
+
+  Future<void> setLastVisit(AppVisit? visit);
 }
 
 class _StoredAppPreferences implements AppPreferences {
@@ -84,6 +137,7 @@ class _StoredAppPreferences implements AppPreferences {
   static const _onboardingKey = 'wordos.ui.onboardingSeen';
   static const _remindersKey = 'wordos.ui.remindersEnabled';
   static const _toursKey = 'wordos.ui.toursSeen';
+  static const _visitKey = 'wordos.telemetry.visit';
 
   final SharedPreferences _prefs;
 
@@ -166,6 +220,20 @@ class _StoredAppPreferences implements AppPreferences {
       // Non-fatal.
     }
   }
+
+  @override
+  AppVisit? get lastVisit => AppVisit.decode(_prefs.getStringList(_visitKey));
+
+  @override
+  Future<void> setLastVisit(AppVisit? visit) async {
+    try {
+      await (visit == null
+          ? _prefs.remove(_visitKey)
+          : _prefs.setStringList(_visitKey, visit.encode()));
+    } catch (_) {
+      // Non-fatal: the next visit is counted as a new one.
+    }
+  }
 }
 
 /// Used by tests and as the fallback when the platform store is unavailable.
@@ -222,4 +290,10 @@ class InMemoryAppPreferences implements AppPreferences {
     _allToursSeen = false;
     _toursSeen.clear();
   }
+
+  @override
+  AppVisit? lastVisit;
+
+  @override
+  Future<void> setLastVisit(AppVisit? visit) async => lastVisit = visit;
 }

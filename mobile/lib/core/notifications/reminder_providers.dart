@@ -35,7 +35,7 @@ class ReminderController {
   /// Never throws. A reminder that could not be scheduled is a small loss; a
   /// learner blocked from their hub because the reminders endpoint was slow is
   /// a large one. Every failure here is swallowed on purpose.
-  Future<void> refresh() async {
+  Future<void> refresh({bool askAgain = false}) async {
     final preferences = _ref.read(appPreferencesProvider);
     final scheduler = _ref.read(notificationSchedulerProvider);
 
@@ -45,10 +45,11 @@ class ReminderController {
     }
 
     try {
-      // Permission first, and every time: a learner can revoke it in system
-      // settings between two launches, and scheduling into a revoked permission
-      // succeeds silently and delivers nothing.
-      if (!await scheduler.initialize()) return;
+      // Permission first, and *checked* every time: a learner can revoke it in
+      // system settings between two launches, and scheduling into a revoked
+      // permission succeeds silently and delivers nothing. Whether to ask for
+      // it again is the scheduler's business.
+      if (!await scheduler.initialize(askAgain: askAgain)) return;
 
       final reminders = await _ref.read(wordOsApiProvider).dailyReminders();
       await scheduler.schedule(_notificationsFrom(reminders));
@@ -69,7 +70,7 @@ class ReminderController {
   /// broken.
   Future<void> enable() async {
     await _ref.read(appPreferencesProvider).setRemindersEnabled(true);
-    await refresh();
+    await refresh(askAgain: true);
   }
 
   List<ScheduledNotification> _notificationsFrom(List<DailyReminder> reminders) {

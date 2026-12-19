@@ -1,11 +1,11 @@
 import { AlertTriangle, CheckCircle2, ChevronLeft, Lightbulb, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import type { FunnelStage, Lifecycle, Overview, Signal, SkillSummary } from '../api/types'
 import { BarChart, ChartFrame, LineChart, SKILL_COLOR, seriesColor } from '../components/charts/Charts'
-import { Card, CATEGORY_NAME, Drawer, Empty, Help, KpiTile, Loader, Tabs } from '../components/ui'
-import { UserTable } from '../components/UserTable'
+import { FunnelChart } from '../components/Funnel'
+import { Card, CATEGORY_NAME, Empty, Help, KpiTile, Loader, Tabs } from '../components/ui'
 import { filterKey, useFilters } from '../lib/filters'
 import { formatDate, formatValue, skillLabel } from '../lib/format'
 import { useAsync } from '../lib/useAsync'
@@ -31,7 +31,7 @@ function OverviewBody({ data }: { data: Overview }) {
   return (
     <>
       <Verdict data={data} />
-      <div className="kpis">{data.health.map((k) => <KpiTile key={k.key} kpi={k} />)}</div>
+      <div className="kpis nine">{data.health.map((k) => <KpiTile key={k.key} kpi={k} />)}</div>
       <div className="grid g-main">
         <Engagement data={data} />
         <Signals signals={data.signals} />
@@ -78,7 +78,7 @@ type EngagementMetric = 'activeUsers' | 'sessions' | 'learningMinutes' | 'newUse
 function Engagement({ data }: { data: Overview }) {
   const [metric, setMetric] = useState<EngagementMetric>('activeUsers')
   const names: Record<EngagementMetric, string> = {
-    activeUsers: 'المستخدمون النشطون', sessions: 'Sessions', learningMinutes: 'دقائق التعلم', newUsers: 'مستخدمون جدد',
+    activeUsers: 'المستخدمون النشطون', sessions: 'جلسات التعلم', learningMinutes: 'دقائق التعلم', newUsers: 'مستخدمون جدد',
   }
   const labels = data.engagement.map((p) => p.date.slice(5))
   const series = [{ name: names[metric], values: data.engagement.map((p) => p[metric]), color: seriesColor(0) }]
@@ -122,42 +122,14 @@ function Signals({ signals }: { signals: Signal[] }) {
 }
 
 function FunnelCard({ stages }: { stages: FunnelStage[] }) {
-  const [selected, setSelected] = useState<FunnelStage | null>(null)
-  const top = stages[0]?.count ?? 0
+  const { filters } = useFilters()
+  const { search } = useLocation()
   const worst = stages.filter((s) => s.dropOff !== null).sort((a, b) => (b.dropOff ?? 0) - (a.dropOff ?? 0))[0]
   return (
-    <Card title="Activation Funnel" subtitle="المستخدمون الذين سجلوا خلال الفترة — اضغط أي مرحلة لرؤية من توقفوا عندها"
-      actions={worst && worst.dropOff ? <span className="badge bad">أكبر تسرب: {worst.label} · {formatValue(worst.dropOff, 'pct')}</span> : undefined}>
-      {top === 0 ? <Empty title="لم يسجل أحد في هذه الفترة" text="وسّع الفترة لرؤية الـFunnel." /> : (
-        <div className="funnel">
-          {stages.map((s) => (
-            <div key={s.key} className={`funnel-row ${selected?.key === s.key ? 'selected' : ''}`} onClick={() => setSelected(s)} role="button" tabIndex={0}>
-              <div><div style={{ fontWeight: 500, fontSize: 13 }}>{s.label}</div><div className="muted" style={{ fontSize: 11.5 }}>{s.hint}</div></div>
-              <div className="funnel-bar-wrap">
-                <div className="funnel-bar" style={{ width: `${Math.max(2, (s.count / top) * 100)}%` }}>{s.count > 0 && s.count}</div>
-              </div>
-              <div className="funnel-meta">
-                <b className="num">{formatValue(s.share, 'pct')}</b>
-                {s.dropOff !== null && s.dropOff > 0 && <span className="funnel-drop num">−{formatValue(s.dropOff, 'pct')}</span>}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      <FunnelDrawer stage={selected} onClose={() => setSelected(null)} />
+    <Card title="قمع الطلاب" subtitle="من سجلوا خلال الفترة — اضغط أي مرحلة لترى من لم يصل إليها"
+      actions={<span className="row">{worst && worst.dropOff ? <span className="badge bad">أكبر تسرّب: {worst.label} · {formatValue(worst.dropOff, 'pct')}</span> : null}<Link className="btn ghost sm" to={{ pathname: '/funnel', search }}>التفاصيل</Link></span>}>
+      {(stages[0]?.count ?? 0) === 0 ? <Empty title="لم يسجل أحد في هذه الفترة" text="وسّع الفترة لرؤية القمع." /> : <FunnelChart stages={stages} kind="student" filters={filters} />}
     </Card>
-  )
-}
-
-function FunnelDrawer({ stage, onClose }: { stage: FunnelStage | null; onClose: () => void }) {
-  const state = useAsync(() => (stage ? api.users({ segment: `funnel:${stage.key}`, days: 3650 }) : Promise.resolve(null)), [stage?.key])
-  return (
-    <Drawer open={!!stage} onClose={onClose} title={`توقفوا عند: ${stage?.label ?? ''}`}>
-      <p className="muted" style={{ margin: 0 }}>وصلوا إلى «{stage?.label}» ولم يصلوا إلى المرحلة التالية — من كل المتعلمين، لا من الفترة فقط.</p>
-      <div className="card flush">
-        <Loader state={state}>{(d) => <UserTable rows={d?.rows ?? []} compact />}</Loader>
-      </div>
-    </Drawer>
   )
 }
 
@@ -233,7 +205,7 @@ function SkillsCard({ skills }: { skills: SkillSummary[] }) {
 export function SkillTable({ skills }: { skills: SkillSummary[] }) {
   const navigate = useNavigate()
   const cols: [keyof SkillSummary, string, 'int' | 'pct' | 'ms'][] = [
-    ['sessions', 'Sessions', 'int'], ['words', 'الكلمات', 'int'], ['questions', 'الأسئلة', 'int'],
+    ['sessions', 'جلسات التعلم', 'int'], ['words', 'الكلمات', 'int'], ['questions', 'الأسئلة', 'int'],
     ['firstAttemptAccuracy', 'المحاولة الأولى', 'pct'], ['overallAccuracy', 'الدقة الكلية', 'pct'],
     ['passRate', 'Pass', 'pct'], ['failRate', 'Fail', 'pct'], ['retryRate', 'Retry', 'pct'],
     ['abandonmentRate', 'Abandonment', 'pct'], ['medianSessionMs', 'وسيط الوقت', 'ms'],

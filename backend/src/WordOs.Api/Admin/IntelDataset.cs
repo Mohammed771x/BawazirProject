@@ -21,6 +21,16 @@ public sealed class AdminIntelOptions
 {
     public const string SectionName = "AdminIntel";
 
+    /// <summary>
+    /// A silence this long ends an application session (ADR-143).
+    /// </summary>
+    /// <remarks>
+    /// The only session timeout there is. The phone is told it, the admin area
+    /// cuts history by it, and a learning session's duration leaves out gaps as
+    /// long as it — so no two figures can disagree about what one visit was.
+    /// </remarks>
+    public int SessionTimeoutMinutes { get; init; } = 30;
+
     /// <summary>A due skill untouched this long is overdue.</summary>
     public int OverdueDays { get; init; } = 3;
 
@@ -162,6 +172,7 @@ public sealed class IntelDataset
 
         var events = await db.AnalyticsEvents.AsNoTracking()
             .Where(e => ids.Contains(e.UserId)).ToListAsync(ct);
+        foreach (var e in events) e.UseCanonicalName();
 
         var feedback = await db.FeedbackMessages.AsNoTracking()
             .Where(f => ids.Contains(f.UserId)).ToListAsync(ct);
@@ -192,6 +203,12 @@ public sealed class IntelDataset
         new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue),
             TimeSpan.FromHours(Config.ReportingUtcOffsetHours)).ToUniversalTime();
 
+    /// <summary>
+    /// The first day of a day's week: Saturday, the start of the working week
+    /// the audience keeps (ADR-052's same reasoning as the fixed offset).
+    /// </summary>
+    public static DateOnly WeekOf(DateOnly day) => day.AddDays(-(((int)day.DayOfWeek + 1) % 7));
+
     // ── Per-learner indexes, built on first use ──────────────────────────────
 
     private Dictionary<Guid, List<Word>>? _wordsByUser;
@@ -213,6 +230,101 @@ public sealed class IntelDataset
     public IReadOnlyList<AnalyticsEvent> EventsOf(Guid userId) =>
         (_eventsByUser ??= Events.GroupBy(s => s.UserId).ToDictionary(g => g.Key, g => g.ToList()))
         .GetValueOrDefault(userId) ?? [];
+
+    private readonly Dictionary<Guid, AppUsage> _usage = [];
+
+    /// <summary>This learner's app opens, sessions and time on screen.</summary>
+    public AppUsage UsageOf(Guid userId) =>
+        _usage.TryGetValue(userId, out var u) ? u
+            : _usage[userId] = AppUsage.Of(EventsOf(userId), TimeSpan.FromMinutes(Options.SessionTimeoutMinutes));
+
+    private readonly Dictionary<Guid, DateTimeOffset?[]> _journeys = [];
+
+    /// <summary>When this learner first reached each stage of <see cref="Funnel.Stages"/>.</summary>
+    public DateTimeOffset?[] JourneyOf(User u) =>
+        _journeys.TryGetValue(u.Id, out var j) ? j : _journeys[u.Id] = Funnel.Journey(this, u);
+
+    private readonly Dictionary<Guid, LearnerOrigin> _origins = [];
+
+    /// <summary>The platform and version a learner was first seen on.</summary>
+    /// <remarks>
+    /// First, because it cannot change afterwards. Filed under their latest
+    /// version, learners who stay long enough to update would gather in the
+    /// newest one and make every release look like an improvement.
+    /// </remarks>
+    public LearnerOrigin OriginOf(Guid userId)
+    {
+        if (_origins.TryGetValue(userId, out var known)) return known;
+        var events = EventsOf(userId).OrderBy(e => e.OccurredAt).ThenBy(e => e.Id).ToList();
+        return _origins[userId] = new(
+            events.FirstOrDefault(e => e.Platform is not null)?.Platform!.ToLowerInvariant() ?? LearnerOrigin.Unknown,
+            events.FirstOrDefault(e => e.AppVersion is not null)?.AppVersion ?? LearnerOrigin.Unknown);
+    }
+
+    private IReadOnlyList<LearningSession>? _learning;
+
+    /// <summary>Every learning session there has been, free practice included.</summary>
+    public IReadOnlyList<LearningSession> LearningSessions => _learning ??= Events
+        .Where(e => e.Name == AnalyticsEventNames.LearningSessionStarted && e.SessionId is not null)
+        .Select(e => new LearningSession(e.SessionId!.Value, e.UserId, e.Skill,
+            IntelMetrics.Prop<string>(e, "kind") ?? "skill",
+            IntelMetrics.Prop<bool?>(e, "practice") == true, e.OccurredAt))
+        .ToList();
+
+    private Dictionary<Guid, List<LearningSession>>? _learningByUser;
+    public IReadOnlyList<LearningSession> LearningOf(Guid userId) =>
+        (_learningByUser ??= LearningSessions.Where(l => !l.IsPractice).GroupBy(l => l.UserId)
+            .ToDictionary(g => g.Key, g => g.ToList()))
+        .GetValueOrDefault(userId) ?? [];
+
+    private HashSet<Guid>? _learningIds;
+
+    /// <summary>Whether anything was answered in this exercise.</summary>
+    public bool IsLearning(SkillSession s) =>
+        (_learningIds ??= LearningSessions.Select(l => l.Id).ToHashSet()).Contains(s.Id);
+
+    private ILookup<Guid, AnalyticsEvent>? _screenLeft;
+    private Dictionary<Guid, AnalyticsEvent>? _ended;
+    private Dictionary<Guid, SkillSession>? _sessionById;
+    private Dictionary<Guid, WeeklyReview>? _reviewById;
+
+    /// <summary>
+    /// How long an exercise or review was actually worked on.
+    /// </summary>
+    /// <remarks>
+    /// The phone's screen time when it reported any — the lesson in front of
+    /// the learner, across every visit to it. Builds before ADR-143 let that
+    /// clock run while the app was in the background, so the time it was away
+    /// is taken out. Otherwise the active time the server measured when the
+    /// session ended; otherwise the wall-clock duration of one finished within
+    /// the cap. Otherwise unknown, and left out rather than guessed.
+    /// </remarks>
+    public double? LearningMs(Guid sessionId)
+    {
+        _screenLeft ??= Events.Where(e => e.Name == AnalyticsEventNames.ScreenLeft && e.SessionId is not null)
+            .ToLookup(e => e.SessionId!.Value);
+        var screen = _screenLeft[sessionId].Sum(ScreenMs);
+        if (screen > 0) return screen;
+
+        _ended ??= Events.Where(e => e.Name == AnalyticsEventNames.LearningSessionEnded && e.SessionId is not null)
+            .DistinctBy(e => e.SessionId).ToDictionary(e => e.SessionId!.Value);
+        if (_ended.GetValueOrDefault(sessionId)?.DurationMs is > 0 and var measured) return measured;
+
+        _sessionById ??= Sessions.ToDictionary(s => s.Id);
+        if (_sessionById.GetValueOrDefault(sessionId) is { } session) return DurationMs(session);
+
+        _reviewById ??= Reviews.ToDictionary(r => r.Id);
+        return _reviewById.GetValueOrDefault(sessionId) is { CompletedAt: { } done } review
+               && done - review.StartedAt <= TimeSpan.FromMinutes(Options.SessionCapMinutes)
+            ? (done - review.StartedAt).TotalMilliseconds
+            : null;
+    }
+
+    /// <summary>One <c>screen_left</c>'s time with the app really in front.</summary>
+    public double ScreenMs(AnalyticsEvent e) =>
+        e.DurationMs is not { } ms ? 0
+        : IntelMetrics.Prop<bool?>(e, "foregroundOnly") == true ? ms
+        : UsageOf(e.UserId).PresentMs(e.OccurredAt.AddMilliseconds(-ms), e.OccurredAt);
 
     private Dictionary<Guid, Word>? _wordById;
     public Word? WordById(Guid? id) => id is null ? null

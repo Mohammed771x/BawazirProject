@@ -84,6 +84,9 @@ public sealed class ObservedAiContentService(
                 skill: Enum.TryParse<Domain.Common.SkillType>(skill, out var s) ? s : null,
                 result: failure is null ? "ok" : "error",
                 durationMs: (int)Math.Min(int.MaxValue, elapsed.TotalMilliseconds),
+                appSessionId: RequestOrigin.Current?.AppSessionId,
+                appVersion: RequestOrigin.Current?.AppVersion,
+                platform: RequestOrigin.Current?.Platform,
                 propsJson: System.Text.Json.JsonSerializer.Serialize(new
                 {
                     operation,

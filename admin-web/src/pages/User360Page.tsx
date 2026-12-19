@@ -49,7 +49,7 @@ function Header({ data }: { data: User360 }) {
     ['تاريخ الانضمام', formatDate(r.joinedAt, true)],
     ['آخر نشاط', relative(r.lastActiveAt)],
     ['أيام النشاط', String(r.activeDays)],
-    ['Sessions', String(r.sessions)],
+    ['جلسات التعلم', String(r.sessions)],
     ['الـStreak الحالي', r.streak ? `${r.streak} يوم` : '—'],
     ['المستوى', levelLabel(r.level)],
   ]
@@ -160,7 +160,8 @@ function DayBody({ d }: { d: DayDetail }) {
     ['جلسات التطبيق', s.appSessions === null ? '—' : String(s.appSessions)],
     ['وقت التطبيق', ms(s.appMs)],
     ['وقت التعلم الفعلي', ms(s.learningMs)],
-    ['تمارين', `${s.sessions}${s.practice ? ` + ${s.practice} تدريب` : ''}`],
+    ['جلسات التعلم', `${s.sessions}${s.practice ? ` + ${s.practice} تدريب` : ''}`],
+    ['تمارين فُتحت', String(s.started)],
     ['مكتملة / منسحب منها', `${s.completed} / ${s.abandoned}`],
     ['أسئلة (محاولات)', `${s.questions} (${s.attempts})`],
     ['دقة المحاولة الأولى', formatValue(s.firstAttemptAccuracy, 'pct')],
@@ -169,7 +170,7 @@ function DayBody({ d }: { d: DayDetail }) {
     ['دخلت Active', String(s.enteredActive)],
     ['مراجعات', String(s.reviews)],
   ]
-  const nothing = s.sessions + s.practice + s.wordsAdded + s.reviews + d.events.length === 0
+  const nothing = s.sessions + s.started + s.practice + s.wordsAdded + s.reviews + d.events.length === 0
   return (
     <div className="stack lg">
       {!d.phoneReported && <div className="note" style={{ fontSize: 12.5 }}>لم يرسل التطبيق أحداثًا في هذا اليوم، فوقت التطبيق ومرات الفتح غير معروفة (ليست صفرًا).</div>}
@@ -183,7 +184,7 @@ function DayBody({ d }: { d: DayDetail }) {
           )}
           {d.skills.length > 0 && (
             <table className="table">
-              <thead><tr><th>المهارة</th><th className="n">تمارين</th><th className="n">الوقت</th><th className="n">أسئلة</th><th className="n">أول محاولة</th><th className="n">اجتاز/فشل</th><th>المستوى</th></tr></thead>
+              <thead><tr><th>المهارة</th><th className="n">جلسات</th><th className="n">الوقت</th><th className="n">أسئلة</th><th className="n">أول محاولة</th><th className="n">اجتاز/فشل</th><th>المستوى</th></tr></thead>
               <tbody>{d.skills.map((k) => (
                 <tr key={k.skill}>
                   <td><span style={{ color: SKILL_COLOR[k.skill] }}>●</span> {skillLabel(k.skill)}</td>
@@ -222,7 +223,7 @@ function SkillPerformance({ data }: { data: User360 }) {
         <ChartFrame labels={labels} series={series} unit="pct"><BarChart labels={labels} series={series} unit="pct" height={200} /></ChartFrame>
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>المهارة</th><th className="n">Sessions</th><th className="n">نجاح</th><th className="n">فشل</th><th className="n">Retry</th><th className="n">انسحاب</th><th className="n">الوقت</th><th>المستوى</th></tr></thead>
+            <thead><tr><th>المهارة</th><th className="n">جلسات</th><th className="n">نجاح</th><th className="n">فشل</th><th className="n">Retry</th><th className="n">انسحاب</th><th className="n">الوقت</th><th>المستوى</th></tr></thead>
             <tbody>
               {data.skills.map(({ summary: s, selectedLevel, assessedLevel }) => (
                 <tr key={s.skill}>

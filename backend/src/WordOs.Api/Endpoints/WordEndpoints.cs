@@ -2,14 +2,17 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using WordOs.Api.Admin;
 using WordOs.Application.Abstractions;
-using WordOs.Infrastructure.Ai;
 using WordOs.Application.Lexicon;
 using WordOs.Application.Words;
+using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Lexicon;
 using WordOs.Domain.Users;
 using WordOs.Domain.Words;
+using WordOs.Infrastructure.Ai;
 using WordOs.Infrastructure.Persistence;
 
 namespace WordOs.Api.Endpoints;
@@ -859,6 +862,8 @@ public static class WordEndpoints
         db.ActivityEvents.Add(ActivityEvent.Record(
             userId.Value, ActivityType.WordAdded, clock.GetUtcNow(),
             entityId: word.Id));
+        ServerEvents.Add(db, userId.Value, AnalyticsEventNames.WordAdded, word.AddedAt,
+            wordId: word.Id, eventId: AnalyticsEventId.From(AnalyticsEventNames.WordAdded, word.Id));
 
         try
         {
@@ -1513,6 +1518,9 @@ public static class WordEndpoints
         db.Words.Add(replacement);
         db.ActivityEvents.Add(ActivityEvent.Record(
             word.UserId, ActivityType.WordAdded, now, entityId: replacement.Id));
+        ServerEvents.Add(db, word.UserId, AnalyticsEventNames.WordAdded, now,
+            wordId: replacement.Id, props: new { replaced = true },
+            eventId: AnalyticsEventId.From(AnalyticsEventNames.WordAdded, replacement.Id));
 
         try
         {

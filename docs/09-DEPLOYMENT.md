@@ -689,6 +689,27 @@ Check: open `/admin/ai`, ask "كم عدد المستخدمين النشطين آ
 answer in under about a minute with a "sources" line. A "تنبيه … Gemini" line on
 top means the day's Groq tokens are spent — Groq comes back by itself.
 
+## 6⅞½ · Standard events and the learning funnel (ADR-143, ADR-144)
+
+One migration, `StandardAnalyticsEvents`. It adds a column, renames three events
+and fills in history. It creates no table that stays, so there is no GRANT.
+
+1. **Before pushing**, from your own terminal:
+
+   ```bash
+   ./backend/tools/migrate-production.sh
+   ```
+
+   It asks for the `wordos_migrator` connection string (Neon → Connect → Copy
+   snippet), shows what is pending, and waits for `yes`. **Pushing first breaks every answer a learner
+   submits**: the new code writes a column that is not there yet.
+2. **Push straight after.** The build already running works on the new schema
+   (checked), but what learners do in between gets no standard event.
+3. Open `/admin/` → إعدادات النظام → التحقق من الأحداث.
+
+No app release is needed. Installed builds keep working: the server accepts their
+event names and leaves out the opens they repeat.
+
 ## What will run out first
 
 Not the server. In order:

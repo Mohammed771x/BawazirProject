@@ -164,8 +164,10 @@ class _ListeningPlayerState extends ConsumerState<ListeningPlayer> {
                 color: widget.color,
                 tooltip: s.jumpToStart,
                 onPressed: () {
-                  // Back to the top is a replay in all but name.
-                  if (_everPlayed) widget.onAudio?.call(ClientEvents.audioReplayed);
+                  // Back to the top is a replay when it goes on playing.
+                  // Stopped, it is the play that follows that is one, and
+                  // [_toggle] reports it — both used to, for one listen.
+                  if (_clip.isPlaying) widget.onAudio?.call(ClientEvents.audioReplayed);
                   unawaited(_clip.seekTo(0));
                 },
                 icon: const Icon(Icons.first_page_rounded),

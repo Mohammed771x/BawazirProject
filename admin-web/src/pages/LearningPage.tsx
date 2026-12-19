@@ -50,7 +50,7 @@ function Skills({ data }: { data: Learning }) {
             <div className="kpi-label"><span className="dot" style={{ background: SKILL_COLOR[c.skill] }} />{skillLabel(c.skill)}</div>
             <div className="kpi-value">{formatValue(c.firstAttemptAccuracy, 'pct')}</div>
             <div className="kpi-foot"><Delta value={c.firstAttemptAccuracy} previous={p.firstAttemptAccuracy} format="pct" /> دقة المحاولة الأولى</div>
-            <div className="kpi-foot">{c.sessions} Sessions · انسحاب {formatValue(c.abandonmentRate, 'pct')}</div>
+            <div className="kpi-foot">{c.sessions} جلسة تعلم · انسحاب {formatValue(c.abandonmentRate, 'pct')}</div>
           </button>
         ))}
       </div>
