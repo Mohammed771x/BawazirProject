@@ -36,9 +36,10 @@
 >
 > **Next:**
 > 1. Done 2026-12-19: the owner applied `DailyMission` on Neon (63 users, 1,511 words, unchanged).
-> 2. Commit and push, after the owner's word. **Never before step 1:** the new API
->    reads columns the old database does not have.
-> 3. Hand over the APK. Before the deploy it shows no mission card.
+> 2. Done 2026-12-19: `08d248e` live on Render about 70 seconds after the push. Checked
+>    from outside only: health, the admin site, and that the new routes ask for a sign-in.
+> 3. The owner gives `~/Desktop/WordOS-1.4.0.apk` to a friend to try. A signed-in mission
+>    on production has not been seen yet.
 > 4. When the film is wanted, switch it on and read المهمة اليومية after the first Friday.
 
 > **2026-12-19 — The learning funnel (ADR-144).**
