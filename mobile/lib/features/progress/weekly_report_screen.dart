@@ -220,8 +220,9 @@ class _ReportBodyState extends ConsumerState<_ReportBody> {
           _row(s.completedAllSkills, '${r.completedAllSkills}'),
           _row(
             s.wordsActivatedLabel,
-            '+${r.activated}',
-            color: context.palette.success,
+            // "+0" in green would congratulate a week in which none did.
+            r.activated > 0 ? '+${r.activated}' : '0',
+            color: r.activated > 0 ? context.palette.success : null,
           ),
           _row(s.wordsActive, '${r.active}'),
         ]),

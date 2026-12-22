@@ -14,7 +14,42 @@
 > **The live state of the project.** Update this at the end of every working session.
 > A new session should read `CLAUDE.md` → this file → then start at "Next up".
 
-**Last updated:** 2026-12-22 (rewards — ADR-151)
+**Last updated:** 2026-12-22 (1.5.0 merged — ADR-147 to ADR-151)
+
+> **2026-12-22 — Version 1.5.0: everything is merged. Not pushed, not deployed.**
+> Notifications (ADR-147), progress (ADR-148), weekly reports (ADR-149), skill difficulty
+> (ADR-150) and rewards (ADR-151), on top of the Daily Mission. App **1.5.0+11**. Their own
+> entries below were written before the merge: where one says "not committed", this replaces it.
+> `demo/weekly-film` stays separate, and the film stays off.
+> - **Migrations, in order:** `SmartNotifications`, `StudentWeeklyGoal`, `WeeklyReports`,
+>   `Gamification`. All additive. Up, down and up on a copy of `wordos_dev`: users, words,
+>   skill states, sessions and events unchanged.
+> - **Tests on the merged code.** Domain 314; API 715 passed, 3 skipped (the Wiktionary
+>   data); Flutter 749; AI service; `flutter analyze`; admin build.
+> - **What changes for what was already there.** The same database read by the deployed code
+>   and by this one gives the same admin figures, except: overall accuracy falls, most in
+>   Reading and Listening, because closed questions are no longer counted as right (ADR-148);
+>   and the Notifications page is new, with the old reminders kept in a section of it. The
+>   installed 1.4.0 app loses no field it reads.
+> - **Load, on this Mac:** 150 learners at once, 4,800 requests, none failed, 338 a second.
+>   A learner's first `/journey` and `/progress` are the slow ones, up to 5.5 s (p95) in that
+>   burst. No reward was given twice.
+> - **Security.** Another learner's report is 404; the new admin routes refuse a learner and
+>   a signed-out caller; forged reward events are refused; deleting an account clears every
+>   new table. Two packages with published advisories were updated: `react-router` (admin
+>   site) and `Microsoft.Bcl.Cryptography` (pinned to 10.0.16).
+> - **Devices.** Android emulator: 1.4.0 upgraded in place, and a fresh install. iPhone 17
+>   simulator. On both, one new learner went from registration through the five skills to an
+>   Active word with the real models (`five_skills_test`).
+> - **Fixed in the merge:** the weekly report showed a green "+0" when no word had become
+>   Active; and the device test tapped a tile hidden under the tab bar, now the hub is longer.
+> - **Not tried:** a physical phone, Android 13–15, production.
+>
+> **Next:**
+> 1. The owner applies the four migrations on Neon with `backend/migrate-neon.sh`.
+> 2. **Only then** push `main`: Render deploys it, and this code needs the new tables.
+> 3. Build and hand over the 1.5.0 app.
+> 4. The owner judges the point values and shield requirements, which are a first guess.
 
 > **2026-12-22 — Rewards: XP, achievements, shields and the avatar (ADR-151).**
 > On branch `feature/gamification`, in `.claude/worktrees/gamification`, waiting for the

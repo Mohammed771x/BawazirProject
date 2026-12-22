@@ -504,8 +504,22 @@ Future<void> backToHub(WidgetTester tester) async {
     await tester.pageBack();
     await settle(tester);
   }
+  await closeCelebration(tester);
   expect(isOnHub(tester), isTrue,
       reason: 'expected to be back on the Hub. Visible: ${visibleText(tester)}');
+}
+
+/// What was just earned is celebrated on the way back to the hub (ADR-151),
+/// and the window covers it until it is closed.
+Future<void> closeCelebration(WidgetTester tester) async {
+  final open = find.text('Open my journey');
+  if (!await waitFor(tester, () => open.evaluate().isNotEmpty,
+      total: const Duration(seconds: 6))) {
+    return;
+  }
+  debugPrint('✓ CELEBRATION · ${visibleText(tester).take(6)}');
+  await tapAny(tester, ['Continue']);
+  await waitFor(tester, () => open.evaluate().isEmpty);
 }
 
 Future<void> typeInto(WidgetTester tester, Type fieldType, String text) async {
@@ -529,6 +543,9 @@ Future<bool> tapAnyIfPresent(WidgetTester tester, List<String> labels) async {
     final found = find.text(label);
     if (found.evaluate().isEmpty) continue;
     await tester.ensureVisible(found.first);
+    // The scroll lands on the next frame. Without one, the tap goes to where
+    // the target was: for a skill low on the hub, the tab bar.
+    await tester.pump();
     await tester.tap(found.first, warnIfMissed: false);
     await tester.pump(const Duration(milliseconds: 200));
     return true;
