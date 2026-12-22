@@ -8,7 +8,7 @@ import '../../core/theme/app_tokens.dart';
 import '../../core/tour/tour.dart';
 import '../tour/app_tours.dart';
 
-/// Bottom-navigation shell: Skills Hub · Vocabulary · Settings, with Add Word
+/// Bottom-navigation shell: Skills Hub · Vocabulary · Progress · Settings, with Add Word
 /// always one tap away.
 class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.shell});
@@ -21,7 +21,8 @@ class AppShell extends ConsumerWidget {
 
     return Scaffold(
       body: shell,
-      floatingActionButton: shell.currentIndex == 2
+      // On the two tabs about words, and on neither of the others.
+      floatingActionButton: shell.currentIndex >= 2
           ? null
           : TourAnchor(
               id: AppTours.hubAdd,
@@ -59,6 +60,11 @@ class AppShell extends ConsumerWidget {
                 child: Icon(Icons.style_rounded),
               ),
               label: s.myWords,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.insights_outlined),
+              selectedIcon: const Icon(Icons.insights_rounded),
+              label: s.myProgress,
             ),
             NavigationDestination(
               icon: const TourAnchor(

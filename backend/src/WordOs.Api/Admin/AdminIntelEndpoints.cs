@@ -50,6 +50,7 @@ public static class AdminIntelEndpoints
         group.MapGet("/meta", MetaAsync);
         group.MapGet("/overview", OverviewAsync);
         group.MapGet("/learning", LearningAsync);
+        group.MapGet("/difficulty", DifficultyAsync);
         group.MapGet("/skills/{skill}", SkillAsync);
         group.MapGet("/behavior", BehaviorAsync);
         group.MapGet("/friction/{key}", FrictionAsync);
@@ -183,6 +184,22 @@ public static class AdminIntelEndpoints
     }
 
     // ── Learning & skills ────────────────────────────────────────────────────
+
+    private static async Task<IResult> DifficultyAsync(
+        HttpRequest http, ClaimsPrincipal principal, WordOsDbContext db, WordOsConfiguration config,
+        IOptions<AdminIntelOptions> options, TimeProvider clock, CancellationToken ct)
+    {
+        if (Deny(principal) is { } denied) return denied;
+        var f = FilterFrom(http);
+        if (f.Skill != null && f.SkillType == null)
+            return Problems.BadRequest("UNKNOWN_SKILL", "Choose a valid skill.");
+        // Version and level belong to the exercise. Filtering by first install
+        // or current proficiency first would lose students who upgraded.
+        var scope = new IntelScope(await LoadAsync(db, config, options, clock, ct),
+            f with { Version = null, Level = null });
+        return Results.Ok(IntelDifficulty.Build(scope, new DifficultyFilter(
+            http.Query["exerciseType"], http.Query["template"], http.Query["evaluationVersion"], f.Version, f.Level)));
+    }
 
     private static async Task<IResult> LearningAsync(
         HttpRequest http, ClaimsPrincipal principal, WordOsDbContext db, WordOsConfiguration config,

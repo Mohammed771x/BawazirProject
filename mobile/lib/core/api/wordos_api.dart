@@ -94,6 +94,18 @@ abstract class WordOsApi {
   // ── Hub ───────────────────────────────────────────────────────────────────
   Future<HubState> hub();
 
+  // ── My progress (ADR-148) ─────────────────────────────────────────────────
+  /// Everything the learner has learned, finished and has left, worked out on
+  /// the server.
+  Future<StudentProgress> progress();
+
+  Future<List<ReportSummary>> weeklyReports();
+  Future<WeeklyReport> weeklyReport(String id);
+  Future<void> markReportViewed(String id);
+
+  /// Days a week this learner means to learn on, 1 to 7.
+  Future<void> setWeeklyGoal(int days);
+
   // ── Daily Mission (ADR-145, ADR-146) ──────────────────────────────────────
   /// Today, organised: what is due, or what is worth going over, or the week's
   /// film. Asking twice on one day gives the same mission.
@@ -247,8 +259,11 @@ abstract class WordOsApi {
   /// [offset], when given, is the row to start from and replaces [page]: My
   /// Words loads [pageSize] rows at a time, and its pages are not one size
   /// (ADR-127). The server caps [pageSize] whatever is asked for.
+  ///
+  /// [skill] narrows it to the words now at one skill of the journey.
   Future<WordPage> words({
     WordState? state,
+    SkillType? skill,
     int page = 0,
     int? pageSize,
     int? offset,

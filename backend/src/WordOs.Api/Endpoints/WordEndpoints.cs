@@ -1569,6 +1569,8 @@ public static class WordEndpoints
 
     private static async Task<IResult> ListAsync(
         string? state,
+        // The skill a word is waiting at: one stage of the journey (ADR-148).
+        string? skill,
         string? q,
         // Nullable so the parameters are genuinely optional: a minimal API
         // rejects a missing non-nullable query value outright, which would
@@ -1608,6 +1610,13 @@ public static class WordEndpoints
             if (!Enum.TryParse<WordState>(state, ignoreCase: true, out var parsed))
                 return Problems.BadRequest("INVALID_STATE", "Unknown word state.");
             query = query.Where(w => w.State == parsed);
+        }
+
+        if (!string.IsNullOrWhiteSpace(skill))
+        {
+            if (!Enum.TryParse<SkillType>(skill, ignoreCase: true, out var at) || !Enum.IsDefined(at))
+                return Problems.BadRequest("INVALID_SKILL", "Unknown skill.");
+            query = query.Where(w => w.State == WordState.Learning && w.CurrentSkill == at);
         }
 
         // Searching your own vocabulary (Part 2 §46) — over the word and its

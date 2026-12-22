@@ -54,6 +54,9 @@ public static class IntelMeasures
     /// <summary>ADR-143: one event per open, per session and per answer.</summary>
     private const string Standardised = "2026-12-19";
 
+    /// <summary>ADR-148: what a learner sees of their own progress, and the same figures here.</summary>
+    private const string StudentFigures = "2026-12-21";
+
     public static readonly IReadOnlyList<MeasureDef> Catalogue = Build();
 
     public static MeasureDef? Find(string key) => Catalogue.FirstOrDefault(m => m.Key == key);
@@ -84,6 +87,13 @@ public static class IntelMeasures
                 "لكل متعلم: عدد الأيام (بتوقيت التقارير) التي فيها نشاط داخل الفترة، ثم المجموع.",
                 "كما في «المستخدمون النشطون»", "متعلم", null, Revised)
             { Additive = true, Compute = s => new(s.Learners.Sum(u => s.Data.ActiveDaysOf(u.Id).Count(d => s.Period.Contains(s.Data.StartOf(d)))), s.Learners.Count) },
+
+            new("learning_days", "أيام التعلم", "engagement", "int", true,
+                "مجموع الأيام التي أنهى فيها كل متعلم نشاط تعلم واحدًا على الأقل.",
+                "لكل متعلم: الأيام (بتوقيت التقارير) التي فيها تمرين أو مراجعة أو تدريب اكتمل وأُجيب فيه، أو فيلم أسبوعي شوهد حتى نهايته، ثم المجموع. وهي الأيام نفسها التي تُحسب منها سلسلة الأيام في شاشة «تقدمي».",
+                "skill_sessions, weekly_reviews, weekly_films, analytics_events", "متعلم",
+                "التدريب الحر محسوب هنا وحده، لأن الفجوات بين المهارات قد تترك المتعلم دون كلمات مستحقة.", StudentFigures)
+            { Additive = true, Compute = s => new(s.Learners.Sum(u => s.Data.LearningDaysOf(u.Id).Count(d => s.Period.Contains(s.Data.StartOf(d)))), s.Learners.Count) },
 
             new("app_opens", "مرات فتح التطبيق", "engagement", "int", true,
                 "مرات وصول التطبيق إلى الواجهة قادمًا من الخلفية أو من الإغلاق.",
@@ -259,6 +269,19 @@ public static class IntelMeasures
             var name = skill.ToString();
             SkillSummary S(IntelScope s) => IntelMetrics.SkillSummaryFor(s, skill);
 
+            list.Add(new($"{w}.difficulty", $"{name} · مؤشر الصعوبة", w, "num", false,
+                "إشارة استكشافية من ٠ إلى ١٠٠ للتمارين الرسمية المفتوحة خلال الفترة.",
+                "مجموع أوزان الخطأ الأول والإعادة والانسحاب وتجاوز زمن الإجابة المعتاد. تظهر الأوزان في صفحة الصعوبة.",
+                "analytics_events + skill_sessions", "محاولة مقيّمة",
+                "يُحجب المؤشر عند نقص العينة. لا يثبت سبب التعثّر.", "2026-12-21")
+            {
+                Compute = s =>
+                {
+                    var row = IntelDifficulty.Build(s, new()).Skills.FirstOrDefault(r => r.Skill == skill.ToWire());
+                    return new(row?.Index, row?.Attempts ?? 0);
+                },
+            });
+
             list.Add(new($"{w}.first_attempt_accuracy", $"{name}: دقة المحاولة الأولى", w, "pct", true,
                 "أسئلة أُجيب عنها صحيحًا من أول محاولة.",
                 "من عناصر التمارين التي لها نتيجة أولى معروفة: نسبة FirstAttemptCorrect.",
@@ -267,8 +290,9 @@ public static class IntelMeasures
 
             list.Add(new($"{w}.overall_accuracy", $"{name}: الدقة الإجمالية", w, "pct", true,
                 "الإجابات الصحيحة من كل الإجابات.",
-                "عدد العناصر المجتازة على مجموع المحاولات (لكل عنصر مجتاز إجابة صحيحة واحدة هي الأخيرة).",
-                "session_items", "محاولة", null, Revised)
+                "الأسئلة التي انتهت بإجابة صحيحة على مجموع المحاولات (للسؤال إجابة صحيحة واحدة على الأكثر، هي الأخيرة).",
+                "session_items", "محاولة",
+                "قبل ADR-148 كان كل سؤال أُغلق يُعد صحيحًا، ومنه سؤال الفهم الذي أُجيب خطأ، فكان الرقم أعلى من الواقع. جملة كتابة استنفدت آخر محاولة تُعد غير صحيحة.", StudentFigures)
             { Compute = s => { var x = S(s); return new(x.OverallAccuracy, x.Attempts); } });
 
             list.Add(new($"{w}.pass_rate", $"{name}: Pass Rate", w, "pct", true,

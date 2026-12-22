@@ -10,6 +10,7 @@ import { DecisionsPage } from './pages/DecisionsPage'
 import { FeedbackPage } from './pages/FeedbackPage'
 import { FunnelPage } from './pages/FunnelPage'
 import { InquiryPage } from './pages/InquiryPage'
+import { DifficultyPage } from './pages/DifficultyPage'
 import { LearningPage } from './pages/LearningPage'
 import { MissionsPage } from './pages/MissionsPage'
 import { NotificationsPage } from './pages/NotificationsPage'
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="funnel" element={<FunnelPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="users/:id" element={<User360Page />} />
+        <Route path="difficulty" element={<DifficultyPage />} />
         <Route path="learning" element={<LearningPage />} />
         <Route path="learning/:skill" element={<SkillDetailPage />} />
         <Route path="missions" element={<MissionsPage />} />

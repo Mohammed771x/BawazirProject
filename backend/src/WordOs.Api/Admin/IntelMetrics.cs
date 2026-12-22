@@ -287,9 +287,7 @@ public static class IntelMetrics
         var started = real.Count + abandonedEvents;
 
         var items = sessions.SelectMany(s => s.Items).ToList();
-        var attempted = items.Where(i => i.Attempts > 0).ToList();
-        var attempts = attempted.Sum(i => i.Attempts);
-        var firstKnown = attempted.Where(i => i.FirstAttemptCorrect is not null).ToList();
+        var answers = AnswerFigures.From(items, data.Config.MaxAttemptsPerItem);
 
         var decisions = scope.Words.SelectMany(w => w.Events)
             .Where(e => e.Skill == skill && In(e.CreatedAt)
@@ -297,6 +295,7 @@ public static class IntelMetrics
             .ToList();
         var passed = decisions.Count(e => e.Type == WordEventType.SkillPassed);
         var failed = decisions.Count - passed;
+        var judged = new DecisionFigures(passed, failed);
 
         var durations = real.Select(data.DurationMs).OfType<double>().ToList();
         var answerTimes = scope.Events
@@ -313,17 +312,15 @@ public static class IntelMetrics
             Abandoned: abandoned,
             Practice: sessions.Count(s => s.IsPractice),
             Words: items.Where(i => i.WordId != null).Select(i => i.WordId).Distinct().Count(),
-            Questions: attempted.Count,
-            Attempts: attempts,
+            Questions: answers.Questions,
+            Attempts: answers.Attempts,
             Passed: passed,
             Failed: failed,
-            FirstAttemptAccuracy: Ratio(firstKnown.Count(i => i.FirstAttemptCorrect == true), firstKnown.Count),
-            // Every cleared item had exactly one right answer — its last — so
-            // right answers over all answers needs no attempt log.
-            OverallAccuracy: Ratio(attempted.Count(i => i.IsCleared), attempts),
-            PassRate: Ratio(passed, decisions.Count),
+            FirstAttemptAccuracy: answers.FirstAttemptAccuracy,
+            OverallAccuracy: answers.OverallAccuracy,
+            PassRate: judged.PassRate,
             FailRate: Ratio(failed, decisions.Count),
-            RetryRate: Ratio(attempted.Count(i => i.Attempts > 1), attempted.Count),
+            RetryRate: answers.RetryRate,
             AbandonmentRate: Ratio(abandoned, started),
             AvgSessionMs: Mean(durations),
             MedianSessionMs: Median(durations),

@@ -148,6 +148,15 @@ public sealed record WordOsConfiguration
         return new DateTimeOffset(local.Date, offset).ToUniversalTime();
     }
 
+    /// <summary>The reporting day an instant falls on.</summary>
+    public DateOnly ReportingDay(DateTimeOffset t) =>
+        DateOnly.FromDateTime(t.ToOffset(TimeSpan.FromHours(ReportingUtcOffsetHours)).DateTime);
+
+    /// <summary>The instant a reporting day begins.</summary>
+    public DateTimeOffset StartOf(DateOnly day) =>
+        new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(ReportingUtcOffsetHours))
+            .ToUniversalTime();
+
     /// <summary>Local hour the morning reminder fires at (ADR-076).</summary>
     /// <remarks>
     /// Two a day, morning and evening, because the thing being fought is

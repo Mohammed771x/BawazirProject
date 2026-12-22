@@ -14,7 +14,50 @@
 > **The live state of the project.** Update this at the end of every working session.
 > A new session should read `CLAUDE.md` → this file → then start at "Next up".
 
-**Last updated:** 2026-12-19 (the Daily Mission and the weekly film — ADR-145, ADR-146)
+**Last updated:** 2026-12-21 (skill difficulty analytics — ADR-150)
+
+> **2026-12-21 — Task 09, skill difficulty (ADR-150).**
+> Owner and Analyst dashboard at `/admin/difficulty`, with activity and attempt
+> denominators, exercise diagnosis, filters, configurable thresholds, ranking and
+> separate counts of technical evaluation failures. Uses the unified event log.
+> No new schema or change to the learner's schedule. Historical attribution can be unknown.
+> API and admin builds passed. Ran 8 difficulty, 4 weekly report and 12 funnel tests
+> in process, checked configuration binding, and rendered the admin page with
+> controlled server output and mock filters. Socket restrictions blocked VSTest
+> and PostgreSQL integration checks. Run the HTTP/DB suite in a test environment
+> before release. Initial response baselines need calibration. No deployment.
+
+> **2026-12-21 — Task 07, weekly reports (ADR-149).**
+> Built on the existing uncommitted progress page in `claude/student-progress-deca2f`.
+> Closed weeks, immutable snapshot and first-view receipt, weekly goal, comparisons,
+> Arabic and English report history, hub notice and owner analytics. Film work deferred.
+> The worker runs in the API. See the weekly report section of the deployment guide.
+>
+> Verified the backend build, four report rules tests, SQL translation for 16 commands,
+> EF migration scripts in both directions, no pending EF model changes, Dart analysis
+> and 56 Flutter checks across reports, progress, review, review practice and reminders.
+> Used in-process runners because the environment blocks local sockets. The PostgreSQL
+> integration test compiled but could not run here. No database changes or deployment.
+> Before release run the PostgreSQL test, reconcile the progress and notification branches
+> below, preserve migration order (StudentWeeklyGoal, WeeklyReports) and grant access.
+
+> **2026-12-21 — The learner's own progress page (ADR-148).**
+> On branch `claude/student-progress-deca2f`, waiting for the owner's OK.
+> - **What it is.** A fourth tab, تقدمي: words, this week and the streak, the five skills,
+>   the word journey, the weeks, achievements. `GET /api/progress`, `PUT /api/progress/goal`.
+> - **Also changed.** The admin's overall accuracy counted closed questions as right. It is
+>   corrected, and falls on deploy (Reading locally: 87% to 37%).
+> - **Verified.** Domain, API and Flutter suites. The migration up, down and up on a copy of
+>   `wordos_dev`. On the iPhone 17 simulator against the real API, in Arabic, light and dark:
+>   an exercise finished there moved the page.
+> - **Not tried:** Android, a physical phone, a live lesson with AI content, or English on a
+>   device (widget tests only).
+>
+> **Next:**
+> 1. Merge with `feature/smart-notifications` (ADR-147). Both add a migration, so whichever
+>    lands second regenerates its migration and `WordOsDbContextModelSnapshot`. The app
+>    version is settled at that merge.
+> 2. The owner applies the migration(s) on Neon, then push `main`, then release the app.
 
 > **2026-12-19 — The Daily Mission and the weekly film (ADR-145, ADR-146).**
 > On branch `feature/daily-mission`, in the worktree `.claude/worktrees/weekly-film`.

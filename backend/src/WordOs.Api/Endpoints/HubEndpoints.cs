@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using WordOs.Domain.Common;
+using WordOs.Api.Reports;
 using WordOs.Domain.Review;
 using WordOs.Domain.Words;
 using WordOs.Infrastructure.Persistence;
@@ -48,6 +49,7 @@ public static class HubEndpoints
     }
 
     private static async Task<IResult> GetAsync(
+        string? timeZone,
         ClaimsPrincipal principal,
         WordOsDbContext db,
         WordOsConfiguration config,
@@ -56,6 +58,19 @@ public static class HubEndpoints
     {
         var userId = principal.UserId();
         if (userId is null) return Results.Unauthorized();
+
+        // Save the latest phone zone for a closed app. Older builds send only an offset.
+        var zone = ReportWeek.PhoneZone(timeZone, RequestOrigin.Current?.UtcOffsetMinutes);
+        if (zone != null)
+        {
+            var saved = await db.Users.Where(u => u.Id == userId).Select(u => u.TimeZone).SingleOrDefaultAsync(ct);
+            if (saved != null && saved != zone && (!zone.StartsWith("offset:", StringComparison.Ordinal)
+                || saved == "UTC" || saved.StartsWith("offset:", StringComparison.Ordinal)))
+                await db.Users.Where(u => u.Id == userId && u.TimeZone == saved)
+                    .ExecuteUpdateAsync(update => update.SetProperty(u => u.TimeZone, zone), ct);
+        }
+        var latest = await db.WeeklyReports.Where(r => r.UserId == userId).OrderByDescending(r => r.WeekEnd)
+            .Select(r => new { r.Id, r.ViewedAt }).FirstOrDefaultAsync(ct);
 
         var now = clock.GetUtcNow();
         var todayStart = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
@@ -175,6 +190,7 @@ public static class HubEndpoints
 
         return Results.Ok(new
         {
+            unreadWeeklyReportId = latest?.ViewedAt == null ? latest?.Id : null,
             dailyProgress = new
             {
                 wordsAddedToday = addedToday,

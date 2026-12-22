@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using WordOs.Api.Admin;
 using WordOs.Api.Missions;
+using WordOs.Api.Progress;
+using WordOs.Api.Reports;
 using WordOs.Api.Endpoints;
 using WordOs.Application.Abstractions;
 using WordOs.Domain.Common;
@@ -225,8 +227,9 @@ builder.Services.AddHttpClient<IAdminAgentService, HttpAdminAgentService>((provi
     client.Timeout = TimeSpan.FromSeconds(intel.AgentStepTimeoutSeconds);
 });
 
-builder.Services.Configure<AdminIntelOptions>(
-    builder.Configuration.GetSection(AdminIntelOptions.SectionName));
+builder.Services.AddOptions<AdminIntelOptions>().BindConfiguration(AdminIntelOptions.SectionName)
+    .Validate(o => o.Difficulty.Valid(), "Invalid difficulty thresholds, response baselines or weights.")
+    .ValidateOnStart();
 
 // Speaking's recorder (ADR-107): the same AI service and the same gate, a
 // separate seam — a transcript is a draft for the learner, not an observation.
@@ -251,6 +254,16 @@ builder.Services.Configure<WeeklyFilmOptions>(
     builder.Configuration.GetSection(WeeklyFilmOptions.SectionName));
 builder.Services.AddScoped<DailyMissionSettingsStore>();
 builder.Services.AddScoped<DailyMissionService>();
+builder.Services.Configure<StudentProgressOptions>(
+    builder.Configuration.GetSection(StudentProgressOptions.SectionName));
+builder.Services.AddSingleton<ProgressCache>();
+builder.Services.AddScoped<StudentProgressService>();
+builder.Services.AddOptions<WeeklyReportOptions>().BindConfiguration("WeeklyReports")
+    .Validate(o => Enum.IsDefined(o.ReportDay) && o.BatchSize > 0 && o.PollMinutes is > 0 and <= 1440
+        && o.ReturnWindowDays is > 0 and <= 365 && TimeZoneInfo.TryFindSystemTimeZoneById(o.DefaultTimeZone, out _),
+        "Invalid weekly report schedule, timezone or return window.").ValidateOnStart();
+builder.Services.AddScoped<WeeklyReportService>();
+if (!builder.Environment.IsEnvironment("Testing")) builder.Services.AddHostedService<WeeklyReportWorker>();
 builder.Services.AddScoped<FilmProducer>();
 builder.Services.AddSingleton<FilmWorkshop>();
 // Its own timeout: the screenplay may wait out one provider before another.
@@ -473,7 +486,8 @@ builder.Services.AddCors(options =>
             .AllowCredentials()
             .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
             .WithHeaders("Authorization", "Content-Type",
-                RequestOrigin.SessionHeader, RequestOrigin.VersionHeader, RequestOrigin.PlatformHeader);
+                RequestOrigin.SessionHeader, RequestOrigin.VersionHeader, RequestOrigin.PlatformHeader,
+                RequestOrigin.UtcOffsetHeader);
     }));
 
 builder.Services.AddProblemDetails();
@@ -650,6 +664,8 @@ app.MapAdminAgentEndpoints();
 app.MapAdminMissionEndpoints();
 app.MapSpeechEndpoints();
 app.MapDailyMissionEndpoints();
+app.MapProgressEndpoints();
+app.MapWeeklyReports();
 
 app.Run();
 

@@ -142,6 +142,11 @@ either. Its settings are `DailyMissionSettings`, edited in the admin site. A new
 role, mood or gesture needs a drawing in `film_stage_painter.dart` **and** a name in
 `WeeklyFilmOptions`.
 
+**The learner's progress** (ADR-148). `backend/src/WordOs.Api/Progress/` reads and never
+writes to a word. It has no definition of its own: accuracy is `AnswerFigures`, time is
+`LearningTime`, a learning day is `IntelDataset.LearningDaysOf`. Change one of them there, so
+the admin site and the learner keep the same figures; a test compares the two.
+
 ## Conventions
 
 - Match the existing comment density: explain *why* (and cite the rule/document) rather than *what*.

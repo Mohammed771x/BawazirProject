@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../core/api/wordos_api.dart';
 import '../core/models/models.dart';
 import 'engine/mock_engine.dart';
+import 'engine/mock_progress.dart';
 import 'mock_film.dart';
 
 /// ⚠️ DISPOSABLE — the development stand-in for the ASP.NET Core backend.
@@ -150,6 +151,24 @@ class MockWordOsApi implements WordOsApi {
   Future<HubState> hub() => _delay(() => engine.hub(_user));
 
   @override
+  Future<List<ReportSummary>> weeklyReports() async => const [];
+
+  @override
+  Future<WeeklyReport> weeklyReport(String id) async =>
+      throw const ApiException('NOT_FOUND', 'Report not found', statusCode: 404);
+
+  @override
+  Future<void> markReportViewed(String id) async {}
+
+  @override
+  Future<StudentProgress> progress() =>
+      _delay(() => mockProgress(_user, engine.now));
+
+  @override
+  Future<void> setWeeklyGoal(int days) =>
+      _write(() => _user.weeklyGoalDays = days);
+
+  @override
   Future<DailyMission> dailyMission() =>
       _delay(() => engine.dailyMission(_user));
 
@@ -239,13 +258,14 @@ class MockWordOsApi implements WordOsApi {
   @override
   Future<WordPage> words({
     WordState? state,
+    SkillType? skill,
     int page = 0,
     int? pageSize,
     int? offset,
     String? query,
   }) =>
       _delay(() => engine.words(_user, state,
-          query: query, page: page, pageSize: pageSize, offset: offset));
+          skill: skill, query: query, page: page, pageSize: pageSize, offset: offset));
 
   @override
   Future<WordDetail> wordDetail(String wordId) =>

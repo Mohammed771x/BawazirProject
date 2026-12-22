@@ -41,6 +41,9 @@ for t in $tables; do
     and has_table_privilege('wordos_app','$t','delete') then 'ok' else 'NO ACCESS' end"
 done
 
+# A published report only needs a first-view receipt. Account deletion cascades.
+$db -c 'grant select, insert, update (viewed_at, viewed_session_id) on weekly_reports to wordos_app'
+
 print "Last migration now: $($db -c $last)"
 print "Users $users -> $($db -c 'select count(*) from users'), words $words -> $($db -c 'select count(*) from words')"
 print "DONE"

@@ -23,6 +23,9 @@ import '../features/mission/daily_mission_screen.dart';
 import '../features/onboarding/interests_screen.dart';
 import '../features/onboarding/placement_screen.dart';
 import '../features/onboarding/welcome_onboarding_screen.dart';
+import '../features/progress/progress_screen.dart';
+import '../features/progress/weekly_report_screen.dart';
+import '../features/progress/stage_words_screen.dart';
 import '../features/review/weekly_review_screen.dart';
 import '../features/session/session_screen.dart';
 import '../features/settings/settings_screen.dart';
@@ -43,6 +46,9 @@ class Routes {
   static const placement = '/placement';
   static const hub = '/hub';
   static const vocabulary = '/vocabulary';
+  static const progress = '/progress';
+  static const reports = '/weekly-reports';
+  static String report(String id) => '$reports/$id';
   static const settings = '/settings';
   static const addWord = '/add-word';
   static const weeklyReview = '/weekly-review';
@@ -60,6 +66,11 @@ class Routes {
   static String developerWord(String wordId) => '/developer/words/$wordId';
   static String developerPlacement(String id) =>
       '/developer/users/$id/placement';
+
+  /// The words now at one stage of the journey (ADR-148).
+  static String wordsAtSkill(SkillType skill) =>
+      '/progress-words?skill=${skill.wire}';
+  static const activeWords = '/progress-words';
 
   static String word(String id) => '/word/$id';
   static String session(SkillType skill) =>
@@ -195,10 +206,29 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
+                path: Routes.progress,
+                builder: (_, _) => const ProgressScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
                 path: Routes.settings,
                 builder: (_, _) => const SettingsScreen(),
               ),
             ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: Routes.reports,
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const ReportHistoryScreen(),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (_, state) => WeeklyReportScreen(id: state.pathParameters['id']!),
           ),
         ],
       ),
@@ -225,6 +255,15 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.mission,
         parentNavigatorKey: _rootKey,
         builder: (_, _) => const DailyMissionScreen(),
+      ),
+      GoRoute(
+        path: Routes.activeWords,
+        parentNavigatorKey: _rootKey,
+        builder: (_, state) => StageWordsScreen(
+          skill: state.uri.queryParameters['skill'] == null
+              ? null
+              : SkillType.fromWire(state.uri.queryParameters['skill']),
+        ),
       ),
       GoRoute(
         path: Routes.weeklyFilm,

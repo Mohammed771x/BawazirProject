@@ -66,6 +66,7 @@ public static class EventDictionary
         AnalyticsEventNames.PracticeStarted => "تمرين مهارة فُتح وبُني محتواه.",
         AnalyticsEventNames.LearningSessionStarted => "أول إجابة في تمرين أو مراجعة — هنا تبدأ جلسة التعلم، لا عند فتح الشاشة.",
         AnalyticsEventNames.LearningSessionEnded => "جلسة تعلم اكتملت أو انسحب منها المتعلم أو حلّت أخرى محلها (outcome)، والوقت النشط فيها.",
+        AnalyticsEventNames.SkillEvaluationFailed => "تعذّر التقييم الآلي للكتابة أو التحدث. يُسجّل العطل منفصلًا عن أخطاء المتعلم.",
         AnalyticsEventNames.SkillAttemptSubmitted => "إجابة سُلّمت للتقييم في أي مهارة: السؤال، رقم المحاولة، النتيجة، وزمن الإجابة من ظهور السؤال.",
         AnalyticsEventNames.SkillPassed => "قرار الخادم: الكلمة اجتازت المهارة.",
         AnalyticsEventNames.SkillFailed => "قرار الخادم: محاولة الكلمة في المهارة لم تنجح، وستعود بعد الفاصل.",

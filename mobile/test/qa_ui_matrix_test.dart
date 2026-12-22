@@ -23,8 +23,8 @@ void main() {
   final rows = <Map<String, Object?>>[];
 
   const tabs = {
-    'en': ['Skills Hub', 'My words', 'Settings'],
-    'ar': ['مركز المهارات', 'كلماتي', 'الإعدادات'],
+    'en': ['Skills Hub', 'My words', 'Progress', 'Settings'],
+    'ar': ['مركز المهارات', 'كلماتي', 'تقدمي', 'الإعدادات'],
   };
   const signUp = {'en': 'Create account', 'ar': 'إنشاء حساب'};
   const addWord = {'en': 'Add word', 'ar': 'إضافة كلمة'};

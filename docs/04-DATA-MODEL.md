@@ -37,7 +37,8 @@ rows — the doc-level states such as `READING_PENDING` are a *projection* of
 ### `users`
 `id`, `email` (unique), `password_hash`, `display_name`, `role` (`USER` | `OWNER` | `ANALYST`),
 `onboarding_stage` (`INTERESTS` | `PLACEMENT` | `COMPLETE`), `created_at`, `last_login_at`,
-`timezone`.
+`timezone`, `WeeklyGoalDays` (nullable, 1–7: learning days a week the learner chose; null means
+the configured default — ADR-148).
 
 ### `user_skill_levels` — one row per (user, skill)
 `user_id`, `skill`, `user_selected_level` (**nullable**), `system_assessed_level`
@@ -241,7 +242,7 @@ policy, and `mobile/test/level_progression_test.dart` for the pinned rules.
 `key`, `value` (jsonb), `scope` (`GLOBAL` | `USER`), `user_id` (nullable), `updated_at`,
 `updated_by`. Seeded with the defaults in `00-PROJECT-PLAN.md` §5 (R3).
 
-### `analytics_events` — the event log (ADR-125, ADR-143)
+### `analytics_events` — the event log (ADR-125, ADR-143, ADR-150)
 `id`, `event_id` (uuid, **unique**), `user_id`, `name` (closed list), `source` (`CLIENT` | `SERVER`),
 `occurred_at`, `received_at`, `app_session_id`, `session_id`, `word_id`, `skill`, `attempt`, `result`,
 `duration_ms`, `content_level`, `screen`, `app_version`, `platform`, `props` (jsonb, flat scalars, ≤ 2 KB).
@@ -253,6 +254,12 @@ Learning outcomes (`word_added`, `skill_passed`, `word_activated` …) are writt
 transaction as the change. `words`, `word_events`, `skill_sessions` and `weekly_reviews` remain the source
 of truth for them, and `GET /admin/intel/validation` compares the two. Rows with `props.backfilled` were
 written from those tables by the `StandardAnalyticsEvents` migration.
+
+Skill difficulty uses the existing columns and JSON properties. The exercise ID is
+`session_id`. An item ID, exercise type, template and evaluator attribution live in
+`props`. A comprehension question or conversation turn has no single `word_id`.
+The evaluator's per-word decisions for Speaking each carry one. The admin API
+derives aggregates on demand. This feature requires no schema change.
 
 Indexes: `event_id` (unique), `(user_id, occurred_at)`, `(name, occurred_at)`, `session_id`.
 
@@ -295,3 +302,15 @@ users ─┬─ user_skill_levels (5)
 8. The Daily Mission writes to its own tables, `weekly_review*` and practice
    `skill_sessions`, and to no row the pipeline, the level engine or archiving reads
    (ADR-145).
+
+## Weekly reports (ADR-149)
+
+Migration `20261221155947_WeeklyReports` follows `StudentWeeklyGoal`.
+`weekly_reports` has an application-generated UUID, cascading user FK, unique
+`(user_id, week_start)` and a week_end index. Local dates are inclusive.
+`report_data_json` is a versioned JSONB snapshot. The summary columns mirror it,
+with duration in milliseconds and rates in [0,1]. The unused film column stays null.
+Only `viewed_at` and `viewed_session_id` accept a first-view update. The runtime
+grant is in `backend/migrate-neon.sh`. Existing user timezone storage holds the
+phone's IANA name or a validated offset. Legacy UTC is an unset value. Explicit
+UTC uses Etc/UTC.

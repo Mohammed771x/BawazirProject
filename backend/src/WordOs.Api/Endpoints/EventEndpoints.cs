@@ -299,7 +299,7 @@ public static class EventEndpoints
 /// <param name="UtcOffsetMinutes">
 /// How far ahead of UTC the phone's clock is, so "today" can be the learner's.
 /// The one part of this that anything is decided by, and only which calendar
-/// day a daily mission belongs to (ADR-145).
+/// day a daily mission belongs to (ADR-145) or a weekly report closes (ADR-149).
 /// </param>
 public sealed record RequestOrigin(string? AppSessionId, string? AppVersion, string? Platform, int? UtcOffsetMinutes = null)
 {

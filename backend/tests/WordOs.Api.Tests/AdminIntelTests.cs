@@ -95,14 +95,14 @@ public class AdminIntelTests(PostgresFixture db) : IAsyncLifetime
         Skip.IfNot(db.IsAvailable, db.SkipReason);
 
         await RegisterAsync("intel-learner");
-        foreach (var path in new[] { "overview", "learning", "behavior", "retention", "users", "feedback", "inquiries", "system" })
+        foreach (var path in new[] { "overview", "learning", "difficulty", "behavior", "retention", "users", "feedback", "inquiries", "system" })
         {
             var refused = await Client.GetAsync($"/api/admin/intel/{path}");
             Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         }
 
         await RegisterAsync("intel-owner", "Owner");
-        foreach (var path in new[] { "meta", "overview?days=7", "learning", "behavior", "retention", "users", "users/attention", "feedback", "inquiries", "system", "audit" })
+        foreach (var path in new[] { "meta", "overview?days=7", "learning", "difficulty", "behavior", "retention", "users", "users/attention", "feedback", "inquiries", "system", "audit" })
         {
             var answered = await Client.GetAsync($"/api/admin/intel/{path}");
             Assert.Equal(HttpStatusCode.OK, answered.StatusCode);
@@ -229,6 +229,20 @@ public class AdminIntelTests(PostgresFixture db) : IAsyncLifetime
         Assert.Equal(8400, attempt.DurationMs);
         Assert.Equal(sessionId, attempt.SessionId);
         Assert.Equal(AnalyticsSource.Server, attempt.Source);
+        var dimensions = JsonSerializer.Deserialize<JsonElement>(attempt.PropsJson!);
+        Assert.Equal(sessionId, dimensions.GetProperty("exerciseId").GetGuid());
+        Assert.Equal(itemId, dimensions.GetProperty("itemId").GetGuid());
+        Assert.Equal("answer-key-v1", dimensions.GetProperty("evaluationVersion").GetString());
+        Assert.False(string.IsNullOrEmpty(dimensions.GetProperty("exerciseTemplate").GetString()));
+        Assert.False(string.IsNullOrEmpty(dimensions.GetProperty("itemType").GetString()));
+
+        await RegisterAsync("difficulty-analyst", "Analyst");
+        var report = await Client.GetFromJsonAsync<JsonElement>(
+            $"/api/admin/intel/difficulty?skill=READING&userId={learnerId}");
+        var row = report.GetProperty("skills").EnumerateArray().Single();
+        Assert.Equal(1, row.GetProperty("attempts").GetInt32());
+        Assert.Equal(1, row.GetProperty("abandoned").GetInt32());
+        Assert.Equal(JsonValueKind.Null, row.GetProperty("index").ValueKind);
 
         // The session row is gone; the fact that it was abandoned is not.
         Assert.False(await context.SkillSessions.AnyAsync(s => s.Id == sessionId));

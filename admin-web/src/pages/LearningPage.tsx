@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import type { Learning } from '../api/types'
 import { BarChart, ChartFrame, HBars, LineChart, SKILL_COLOR, seriesColor } from '../components/charts/Charts'
@@ -22,6 +22,7 @@ export function LearningPage() {
           <h1>التعلم والمهارات</h1>
           <p>كيف يتعلم المستخدمون في كل مهارة، كيف يتعاملون مع المستوى، وهل تساعدهم المراجعة.</p>
         </div>
+        <Link className="btn ghost sm" to={`/difficulty?${params}`}>تحليل صعوبة المهارات</Link>
         <Tabs value={tab} onChange={setTab} items={[
           { value: 'skills', label: 'المهارات' }, { value: 'levels', label: 'المستوى' },
           { value: 'review', label: 'Weekly Review' }, { value: 'words', label: 'الكلمات الأصعب' },

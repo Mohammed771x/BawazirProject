@@ -1189,6 +1189,94 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                     b.ToTable("placement_sessions", (string)null);
                 });
 
+            modelBuilder.Entity("WordOs.Domain.Progress.WeeklyReport", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<double?>("DailyMissionCompletionRate")
+                        .HasColumnType("double precision")
+                        .HasColumnName("daily_mission_completion_rate");
+
+                    b.Property<bool?>("FilmCompletionStatus")
+                        .HasColumnType("boolean")
+                        .HasColumnName("film_completion_status");
+
+                    b.Property<DateTimeOffset>("GeneratedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("generated_at");
+
+                    b.Property<bool>("GoalMet")
+                        .HasColumnType("boolean")
+                        .HasColumnName("goal_met");
+
+                    b.Property<int>("LearningDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("learning_days");
+
+                    b.Property<long?>("LearningDuration")
+                        .HasColumnType("bigint")
+                        .HasColumnName("learning_duration");
+
+                    b.Property<int>("LearningSessions")
+                        .HasColumnType("integer")
+                        .HasColumnName("learning_sessions");
+
+                    b.Property<string>("ReportDataJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("report_data_json");
+
+                    b.Property<string>("ReportStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("report_status");
+
+                    b.Property<int>("TotalWordsActivated")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_words_activated");
+
+                    b.Property<int>("TotalWordsAdded")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_words_added");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset?>("ViewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("viewed_at");
+
+                    b.Property<string>("ViewedSessionId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("viewed_session_id");
+
+                    b.Property<DateOnly>("WeekEnd")
+                        .HasColumnType("date")
+                        .HasColumnName("week_end");
+
+                    b.Property<DateOnly>("WeekStart")
+                        .HasColumnType("date")
+                        .HasColumnName("week_start");
+
+                    b.Property<double?>("WeeklyReviewAccuracy")
+                        .HasColumnType("double precision")
+                        .HasColumnName("weekly_review_accuracy");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WeekEnd");
+
+                    b.HasIndex("UserId", "WeekStart")
+                        .IsUnique();
+
+                    b.ToTable("weekly_reports", (string)null);
+                });
+
             modelBuilder.Entity("WordOs.Domain.Review.WeeklyReview", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1707,12 +1795,18 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("WeeklyGoalDays")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
                         .IsUnique();
 
-                    b.ToTable("users", (string)null);
+                    b.ToTable("users", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_users_weekly_goal", "\"WeeklyGoalDays\" BETWEEN 1 AND 7");
+                        });
                 });
 
             modelBuilder.Entity("WordOs.Domain.Users.UserInterest", b =>
@@ -2156,6 +2250,15 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("WordOs.Domain.Placement.PlacementSession", b =>
+                {
+                    b.HasOne("WordOs.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Progress.WeeklyReport", b =>
                 {
                     b.HasOne("WordOs.Domain.Users.User", null)
                         .WithMany()

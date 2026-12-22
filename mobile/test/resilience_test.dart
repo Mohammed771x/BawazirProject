@@ -134,6 +134,7 @@ class FlakyWordOsApi implements WordOsApi {
   @override
   Future<WordPage> words({
     WordState? state,
+    SkillType? skill,
     int page = 0,
     int? pageSize,
     int? offset,
@@ -141,6 +142,7 @@ class FlakyWordOsApi implements WordOsApi {
   }) =>
       _inner.words(
         state: state,
+        skill: skill,
         page: page,
         pageSize: pageSize,
         offset: offset,

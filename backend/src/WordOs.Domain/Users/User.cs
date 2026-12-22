@@ -64,6 +64,18 @@ public class User
     public SpellingClueKind? SpellingHintStart { get; private set; }
 
     /// <summary>
+    /// Days a week this learner means to learn on, or null for the
+    /// configured default (ADR-148).
+    /// </summary>
+    public int? WeeklyGoalDays { get; private set; }
+
+    public void ChooseWeeklyGoal(int days)
+    {
+        if (days is < 1 or > 7) throw new ArgumentOutOfRangeException(nameof(days));
+        WeeklyGoalDays = days;
+    }
+
+    /// <summary>
     /// When the learner proved they read this address, or null if they never
     /// had to (ADR-141). Accounts created before verification existed stay
     /// null — truthfully unverified, and not blocked for it.

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/enums.dart';
 import '../models/mission.dart';
+import '../models/progress.dart';
 import '../models/reminder.dart';
 import '../models/review.dart';
 import '../storage/app_preferences.dart';
@@ -1003,6 +1004,344 @@ class AppStrings {
   String get exposure => _('Exposure', 'مرات الاستخدام');
   String get addedOn => _('Added', 'أُضيفت');
   String get spellingSuggestion => _('Did you mean', 'هل تقصد');
+
+  // ── My progress (ADR-148) ─────────────────────────────────────────────────
+  String get weeklyReports => _('Weekly reports', 'التقارير الأسبوعية');
+  String get weeklyReport => _('Weekly report', 'التقرير الأسبوعي');
+  String get reportReady => _('Your weekly report is ready', 'تقريرك الأسبوعي جاهز');
+  String get reportWaiting => _(
+    'Your first report will appear here after the learning week ends.',
+    'سيظهر تقريرك الأول هنا عند انتهاء أسبوع التعلّم.',
+  );
+  String get reportGrowth => _('Vocabulary growth', 'نموّ مفرداتك');
+  String get practicedWords => _('Words practiced', 'كلمات تدرّبت عليها');
+  String get completedAllSkills => _('Passed all five skills', 'كلمات اجتازت المهارات الخمس');
+  String get reportMissions => _('Daily missions completed', 'المهام اليومية المكتملة');
+  String get reportAttempts => _('Scored attempts', 'محاولات خضعت للتقييم');
+  String get reportRetries => _('Share of attempts that were retries', 'نسبة الإعادات من المحاولات');
+  String get reportReviewed => _('Words reviewed', 'كلمات راجعتها');
+  String get reportCorrect => _('Correct answers', 'إجابات صحيحة');
+  String get reportIncorrect => _('Incorrect answers', 'إجابات غير صحيحة');
+  String get reportPrevious => _('Previous reports', 'التقارير السابقة');
+  String get reportDayOff => _('No completed activity', 'لا يوجد نشاط مكتمل');
+  String get reportDayOn => _('Activity completed', 'أكملت نشاطًا');
+  String get reportSkillHint => _(
+    'Speaking counts assessed words. A dash means there were no scored answers.',
+    'يُقاس التحدّث بالكلمات التي جرى تقييمها. تعني الشرطة عدم وجود إجابات للتقييم.',
+  );
+  String reportWas(String value) => _('Last week $value', 'الأسبوع الماضي $value');
+  String _reportWords(int n) => isArabic && n == 2 ? 'كلمتين' : _words(n);
+  String reportMessage(String key, int days, int practiced, int activated, int added) =>
+      switch (key) {
+        'GOAL' => _(
+          'You reached your goal with ${_days(days)} of learning. Keep that rhythm next week!',
+          'حقّقت هدفك وتعلّمت في ${_inDays(days)}. حافظ على هذا الانتظام الأسبوع القادم!',
+        ),
+        'ACTIVATED' => _(
+          'You practiced ${_reportWords(practiced)} and added ${_reportWords(activated)} to your active vocabulary. Try using one in a sentence.',
+          'تدرّبت على ${_reportWords(practiced)} وأضفت ${_reportWords(activated)} إلى مفرداتك النشطة. جرّب استخدام إحداها في جملة.',
+        ),
+        'PRACTICED' => _(
+          'You practiced ${_reportWords(practiced)}. Start next week by recalling one without a hint.',
+          'تدرّبت على ${_reportWords(practiced)}. ابدأ الأسبوع القادم بتذكّر إحداها دون تلميح.',
+        ),
+        'ADDED' => _(
+          'You added ${_reportWords(added)}. Try one in your next reading exercise.',
+          'أضفت ${_reportWords(added)}. جرّب إحداها في تمرين القراءة القادم.',
+        ),
+        'LEARNED' => _(
+          'You learned on ${_days(days)}. Pick a day for your next exercise.',
+          'تعلّمت في ${_inDays(days)}. اختر يومًا لتمرينك القادم.',
+        ),
+        _ => _(
+          'No completed activities this week. A short reading exercise is a good way to start.',
+          'لم تُكمل نشاطًا هذا الأسبوع. ابدأ بتمرين قراءة قصير.',
+        ),
+      };
+
+  String get myProgress => _('Progress', 'تقدمي');
+  String _days(int n) => _(
+        n == 1 ? '1 day' : '$n days',
+        switch (n) {
+          1 => 'يوم واحد',
+          2 => 'يومان',
+          >= 3 && <= 10 => '$n أيام',
+          _ => '$n يومًا',
+        },
+      );
+  String dayCount(int n) => _days(n);
+
+  /// The same after a preposition, where Arabic's dual changes: «من يومين».
+  String _inDays(int n) => isArabic && n == 2 ? 'يومين' : _days(n);
+  String percent(double share) => '${(share * 100).round()}%';
+  String minutes(double? value) {
+    if (value == null) return _('not measured', 'غير مقيس');
+    final total = value.round();
+    if (value > 0 && total == 0) {
+      return _('under a minute', 'أقل من دقيقة');
+    }
+    final (h, m) = (total ~/ 60, total % 60);
+    if (h == 0) return _('$m min', '$m د');
+    return m == 0 ? _('$h h', '$h س') : _('$h h $m min', '$h س $m د');
+  }
+
+  String get progressEmptyTitle =>
+      _('Your progress starts here', 'من هنا يبدأ تقدمك');
+  String get progressEmptyBody => _(
+        'Add your first word and finish an exercise. What you learn will show '
+            'up on this page.',
+        'أضف كلمتك الأولى وأكمل تمرينًا، وسيظهر ما تتعلمه في هذه الصفحة.',
+      );
+
+  String get myVocabulary => _('My vocabulary', 'مفرداتي');
+  String get wordsAdded => _('Words added', 'كلمات أضفتها');
+  String get wordsInProgress => _('In progress', 'قيد التعلّم');
+  String get wordsActive => _('Active words', 'كلمات نشطة');
+  String get wordsActiveHint =>
+      _('Passed all five skills', 'أكملت المهارات الخمس');
+  String get wordsAwaiting => _('Ready to practise', 'جاهزة للتدريب');
+  String get wordsAwaitingHint => _('Open them now', 'افتح تمارينها الآن');
+  String wordsArchivedNote(int n) => _(
+        '${_words(n)} you mastered moved to the archive after your level rose.',
+        'انتقلت ${_words(n)} أتقنتها إلى الأرشيف بعد ارتفاع مستواك.',
+      );
+  String wordsNextReady(String when) => _(
+        'Nothing to practise now. The next words open on $when.',
+        'لا كلمات جاهزة الآن، وتُفتح الكلمات التالية في $when.',
+      );
+
+  String get thisWeek => _('This week', 'هذا الأسبوع');
+  String get currentStreak => _('Current streak', 'السلسلة الحالية');
+  String get longestStreak => _('Longest streak', 'أطول سلسلة');
+  String get streakKeepAlive => _(
+        'Finish one activity today to keep your streak.',
+        'أكمل نشاطًا واحدًا اليوم لتحافظ على سلسلتك.',
+      );
+  String get streakStart => _(
+        'Finish one activity today to start a streak.',
+        'أكمل نشاطًا واحدًا اليوم لتبدأ سلسلتك.',
+      );
+  String get streakDoneToday =>
+      _('You learned today. Well done!', 'تعلّمت اليوم، أحسنت!');
+  String get weeklyGoal => _('Weekly goal', 'هدف الأسبوع');
+  String weeklyGoalProgress(int done, int goal) => _(
+        '$done of ${_days(goal)}',
+        '$done من ${_inDays(goal)}',
+      );
+  String get weeklyGoalMet =>
+      _('Goal reached this week!', 'حققت هدف هذا الأسبوع!');
+  String get weeklyGoalChange => _('Change goal', 'تغيير الهدف');
+  String get weeklyGoalAsk => _(
+        'How many days a week do you want to learn?',
+        'كم يومًا في الأسبوع تريد أن تتعلم؟',
+      );
+  String get activityByDay => _('Activities by day', 'الأنشطة حسب اليوم');
+  String get legendLessons =>
+      _('Exercises and reviews', 'تمارين ومراجعات');
+  String get legendPractice => _('Practice', 'تدريب إضافي');
+  String dayActivityLabel(String day, int n) => _(
+        '$day: ${n == 1 ? '1 activity' : '$n activities'}',
+        '$day: $n ${n >= 3 && n <= 10 ? 'أنشطة' : 'نشاط'}',
+      );
+  String get learningDays => _('Learning days', 'أيام التعلّم');
+  String get sessionsCompleted => _('Exercises finished', 'تمارين مكتملة');
+  String get skillsCompletedLabel => _('Skills passed', 'مهارات اجتزتها');
+  String get wordsActivatedLabel => _('Became active', 'أصبحت نشطة');
+  String get learningTime => _('Learning time', 'وقت التعلّم');
+  String learningTimeTotal(String? time, int sessions, int days) => _(
+        'In total: ${time == null ? '' : '$time, '}${sessions == 1 ? '1 exercise' : '$sessions exercises'} '
+            'over ${_days(days)}.',
+        'منذ البداية: ${time == null ? '' : '$time، و'}$sessions ${sessions >= 3 && sessions <= 10 ? 'تمارين' : 'تمرين'}'
+            ' في ${_inDays(days)}.',
+      );
+
+  String get comparedWithLastWeek =>
+      _('Compared with last week', 'مقارنةً بالأسبوع الماضي');
+  String get comparedSameMoment => _(
+        'Up to the same time last week.',
+        'حتى الوقت نفسه من الأسبوع الماضي.',
+      );
+  String metricLabel(ProgressMetric metric) => switch (metric) {
+        ProgressMetric.accuracy => _('Accuracy', 'الدقة'),
+        ProgressMetric.learningDays => learningDays,
+        ProgressMetric.skillsCompleted => skillsCompletedLabel,
+        ProgressMetric.wordsActivated => wordsActivatedLabel,
+      };
+  String verdictLabel(ProgressVerdict verdict) => switch (verdict) {
+        ProgressVerdict.up => _('Better', 'أفضل'),
+        ProgressVerdict.down => _('Lower', 'أقل'),
+        ProgressVerdict.same => _('The same', 'كما هو'),
+        ProgressVerdict.notEnough => _('Not enough yet', 'لا يكفي بعد'),
+      };
+  String comparisonWas(String now, String before) =>
+      _('$now, was $before', '$now، وكان $before');
+  String notEnoughReason(NotEnoughReason? reason) => switch (reason) {
+        NotEnoughReason.weekJustStarted => _(
+            'The week has just started. The comparison appears after two days.',
+            'الأسبوع في بدايته، وتظهر المقارنة بعد يومين.',
+          ),
+        NotEnoughReason.noPreviousWeek => _(
+            'This is your first week. The comparison starts next week.',
+            'هذا أسبوعك الأول، وتبدأ المقارنة من الأسبوع القادم.',
+          ),
+        NotEnoughReason.fewAnswers => _(
+            'Answer more questions and your accuracy can be compared.',
+            'أجب عن أسئلة أكثر لتظهر مقارنة الدقة.',
+          ),
+        NotEnoughReason.previousWeekQuiet || null => _(
+            'There was too little activity last week to compare with.',
+            'نشاط الأسبوع الماضي قليل، فلا تكفي بياناته للمقارنة.',
+          ),
+      };
+
+  String get fiveSkills => _('The five skills', 'المهارات الخمس');
+  String get fiveSkillsHint => _(
+        'Counting only the words whose turn has come. Tap a skill for more.',
+        'تُحسب الكلمات التي وصل دورها فقط. اضغط على المهارة للتفاصيل.',
+      );
+  String completedOf(int done, int of) =>
+      _('$done of $of completed', 'اكتمل $done من $of');
+  String get noWordsReachedSkill =>
+      _('No words have reached it yet', 'لم تصل إليها أي كلمة بعد');
+  String skillReady(int n) => _('$n ready now', '$n جاهزة الآن');
+  String skillLater(int n) => _('$n open later', '$n تُفتح لاحقًا');
+  String skillNotReached(int n) =>
+      _('$n not here yet', '$n لم تصل بعد');
+  String accuracyShort(double share) =>
+      _('Accuracy ${percent(share)}', 'الدقة ${percent(share)}');
+  String successShort(double share) =>
+      _('Success ${percent(share)}', 'النجاح ${percent(share)}');
+  String get firstAttemptAccuracy =>
+      _('Right the first time', 'صحيحة من أول محاولة');
+  String get firstAttemptAccuracyHint => _(
+        'Questions you answered correctly on the first try.',
+        'أسئلة أجبت عنها صحيحًا من المحاولة الأولى.',
+      );
+  String get overallAccuracy => _('Overall accuracy', 'الدقة الإجمالية');
+  String get overallAccuracyHint => _(
+        'Correct answers out of all your answers, repeats included.',
+        'إجاباتك الصحيحة من كل إجاباتك، ومنها الإعادات.',
+      );
+  String get successRate => _('Success rate', 'نسبة النجاح');
+  String get successRateHint => _(
+        'How often a word passed this skill when you finished its exercise.',
+        'كم مرة اجتازت الكلمة المهارة عند إكمال تمرينها.',
+      );
+  String get retryRate => _('Needed another try', 'احتاجت إعادة');
+  String get retryRateHint => _(
+        'Questions that took more than one answer. Repeating is part of learning.',
+        'أسئلة احتاجت أكثر من إجابة. الإعادة جزء من التعلّم.',
+      );
+  String get speakingNoAccuracy => _(
+        'Speaking is one conversation judged as a whole, so it has a success '
+            'rate and no question accuracy.',
+        'التحدث محادثة واحدة تُقيَّم كاملة، فلها نسبة نجاح وليس لها دقة أسئلة.',
+      );
+  String get noAnswersYet => _('No answers yet', 'لا إجابات بعد');
+  String get fewAnswersYet => _('Too few answers', 'الإجابات قليلة');
+
+  String get vocabularyJourney => _('The word journey', 'رحلة الكلمة');
+  String get vocabularyJourneyHint => _(
+        'Every word takes this path, with two days between one skill and the '
+            'next. Tap a stage to see its words.',
+        'تمر كل كلمة بهذا الطريق، وبين كل مهارة والتي تليها يومان. اضغط على '
+            'المرحلة لترى كلماتها.',
+      );
+  String journeyStep(JourneyStage stage) => switch (stage.step) {
+        JourneyStep.newWord => _('New word', 'كلمة جديدة'),
+        JourneyStep.meaningSelected => _('Meaning chosen', 'اختيار المعنى'),
+        JourneyStep.skill => skillName(stage.skill!),
+        JourneyStep.active => _('Active vocabulary', 'مفردات نشطة'),
+      };
+  String journeyPassed(int n) => _('$n passed', 'اجتازتها $n');
+  String journeyAll(int n) => _('All your words: $n', 'كل كلماتك: $n');
+  String journeyHere(int n) => _('$n here now', '$n هنا الآن');
+  String wordsAtStage(String stage) =>
+      _('Words at: $stage', 'كلمات في مرحلة: $stage');
+  String get noWordsAtStage =>
+      _('No words at this stage now', 'لا كلمات في هذه المرحلة الآن');
+  String get loadMore => _('Show more', 'عرض المزيد');
+
+  String get progressOverTime => _('Over the weeks', 'عبر الأسابيع');
+  String get trendAccuracy =>
+      _('Right the first time, by week', 'الصحيحة من أول محاولة أسبوعيًا');
+  String get trendActivated =>
+      _('Words that became active', 'كلمات أصبحت نشطة');
+  String get trendDays => _('Learning days', 'أيام التعلّم');
+  String get trendSkills => _('Success in each skill', 'النجاح في كل مهارة');
+  String get trendNotEnough => _(
+        'This chart appears after two weeks with enough activity.',
+        'يظهر هذا الرسم بعد أسبوعين فيهما نشاط كافٍ.',
+      );
+  String weekOf(String date) => _('Week of $date', 'أسبوع $date');
+  String get weekCurrent => _('This week so far', 'هذا الأسبوع حتى الآن');
+  String get weekNoFigure => _('too few answers', 'إجابات قليلة');
+
+  String get achievements => _('Achievements', 'إنجازاتي');
+  String badgeTitle(BadgeKind kind, int step) => switch (kind) {
+        BadgeKind.activeWords =>
+          _(step == 1 ? 'First active word' : '$step active words',
+              step == 1 ? 'أول كلمة نشطة' : '${_words(step)} نشطة'),
+        BadgeKind.streak => _('$step days in a row', '${_days(step)} متتالية'),
+        BadgeKind.activities =>
+          _(step == 1 ? 'First exercise' : '$step exercises',
+              step == 1 ? 'أول تمرين' : '$step ${step <= 10 ? 'تمارين' : 'تمرين'}'),
+        BadgeKind.allSkills =>
+          _('All five skills', 'المهارات الخمس كلها'),
+      };
+  String badgeProgress(int value, int next) =>
+      _('$value of $next', '$value من $next');
+  String get badgeEarned => _('Earned', 'حصلت عليه');
+
+  String get howCounted => _('How is this counted?', 'كيف تُحسب هذه الأرقام؟');
+  List<(String, String)> get howCountedItems => [
+        (
+          learningDays,
+          _(
+            'A day on which you finished an exercise, a review or a practice. '
+                'Opening the app does not count, and neither does leaving an '
+                'exercise half-way.',
+            'يوم أكملت فيه تمرينًا أو مراجعة أو تدريبًا. فتح التطبيق وحده لا '
+                'يُحسب، ولا الخروج من التمرين قبل نهايته.',
+          ),
+        ),
+        (
+          currentStreak,
+          _(
+            'Learning days in a row. When no word is due, a practice keeps it '
+                'going.',
+            'أيام التعلّم المتتالية. إن لم تكن لديك كلمات مستحقة، فالتدريب '
+                'الإضافي يحافظ عليها.',
+          ),
+        ),
+        (
+          wordsActive,
+          _(
+            'Words that passed all five skills.',
+            'كلمات اجتازت المهارات الخمس كلها.',
+          ),
+        ),
+        (
+          wordsAwaiting,
+          _(
+            'Every word that is due now. The Skills Hub shows how many of them '
+                'fit in one exercise, so its number can be smaller.',
+            'كل الكلمات المستحقة الآن. مركز المهارات يعرض ما يتسع له التمرين '
+                'الواحد منها، فقد يكون رقمه أصغر.',
+          ),
+        ),
+        (
+          _('Deleted words', 'الكلمات المحذوفة'),
+          _(
+            'They leave the word counts. The exercises you did with them stay.',
+            'تخرج من عدد الكلمات، ويبقى ما أنجزته فيها من تمارين.',
+          ),
+        ),
+        (
+          _('The week', 'الأسبوع'),
+          _('From Saturday to Friday.', 'من السبت إلى الجمعة.'),
+        ),
+      ];
 
   // Skills
   String skillName(SkillType skill) => switch (skill) {

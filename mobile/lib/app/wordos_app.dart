@@ -13,6 +13,8 @@ import '../core/storage/app_preferences.dart';
 import '../core/storage/preferences_providers.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/session_controller.dart';
+import '../features/hub/hub_screen.dart';
+import '../features/progress/weekly_report_screen.dart';
 import 'router.dart';
 
 /// The app, and the one place daily reminders are kept up to date (ADR-076).
@@ -99,6 +101,11 @@ class _WordOsAppState extends ConsumerState<WordOsApp>
     }
     if (state == AppLifecycleState.resumed && _away) {
       _away = false;
+      // A week can close while the app is asleep, without a write from this device.
+      if (ref.read(sessionProvider).isSignedIn) {
+        ref.invalidate(hubProvider);
+        ref.invalidate(reportHistoryProvider);
+      }
       _arrived();
     }
   }

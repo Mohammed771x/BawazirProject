@@ -10,6 +10,8 @@ export 'film.dart';
 export 'hub.dart';
 export 'mission.dart';
 export 'placement.dart';
+export 'progress.dart';
+export 'weekly_report.dart';
 export 'reminder.dart';
 export 'review.dart';
 export 'session.dart';

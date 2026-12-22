@@ -235,6 +235,8 @@ public static class AnalyticsEventNames
     /// <summary>The first answer of an exercise or review — learning, not looking.</summary>
     public const string LearningSessionStarted = "learning_session_started";
     public const string LearningSessionEnded = "learning_session_ended";
+    /// <summary>An evaluator could not return a usable judgement.</summary>
+    public const string SkillEvaluationFailed = "skill_evaluation_failed";
     /// <summary>Every answer handed in for judgement, at every skill.</summary>
     public const string SkillAttemptSubmitted = "skill_attempt_submitted";
     public const string SkillPassed = "skill_passed";
@@ -306,7 +308,7 @@ public static class AnalyticsEventNames
     public static readonly IReadOnlySet<string> ServerNames = new HashSet<string>
     {
         WordAdded, PracticeStarted, LearningSessionStarted, LearningSessionEnded,
-        SkillAttemptSubmitted, SkillPassed, SkillFailed, SkillRetryStarted,
+        SkillAttemptSubmitted, SkillEvaluationFailed, SkillPassed, SkillFailed, SkillRetryStarted,
         ReviewCompleted, WordActivated,
         WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated,
         ReviewAnswered, AiCall, SessionAbandoned, RemindersPlanned,
@@ -356,7 +358,7 @@ public static class AnalyticsEventNames
     public static readonly IReadOnlySet<string> NeedLearningSession = new HashSet<string>
     {
         PracticeStarted, LearningSessionStarted, LearningSessionEnded, SkillAttemptSubmitted,
-        SkillRetryStarted, ReviewCompleted, SessionAbandoned,
+        SkillEvaluationFailed, SkillRetryStarted, ReviewCompleted, SessionAbandoned,
         WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated, ReviewAnswered,
         SupplementalReviewStarted, SupplementalReviewItemAnswered, SupplementalReviewCompleted,
         SupplementalReviewAbandoned, WeeklyFilmReviewStarted, WeeklyFilmReviewCompleted,
@@ -372,7 +374,7 @@ public static class AnalyticsEventNames
     public static readonly IReadOnlySet<string> NeedSkill = new HashSet<string>
     {
         PracticeStarted, SkillAttemptSubmitted, SkillPassed, SkillFailed, SkillRetryStarted,
-        SessionAbandoned, WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated,
+        SessionAbandoned, SkillEvaluationFailed, WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated,
     };
 
     public static bool IsKnown(string name) =>

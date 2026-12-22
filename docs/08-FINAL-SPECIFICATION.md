@@ -550,6 +550,33 @@ The numbers, the rest day, the three ways and the film are settings in the admin
 
 ---
 
+## 8c. My progress
+
+The third tab, **تقدمي** (ADR-148). One page that answers: how much have I learned, what is
+left, and am I steady at it. Everything on it is worked out by the server.
+
+- **My vocabulary** — words added, in progress, Active, and ready to practise now.
+- **This week** — the streak, the weekly goal (four days unless the learner chooses), what was
+  finished each day, and this week against the same part of last week.
+- **The five skills** — for each, how many of the words *whose turn has come* are done. Tapping
+  one shows its rates, each with a sentence saying what it means. Speaking is judged as one
+  conversation, so it has a success rate and no accuracy.
+- **The word journey** — New word, Meaning chosen, the five skills, Active. A stage opens the
+  words at it, and a word opens its own five skills.
+- **Over the weeks** — accuracy, words that became Active, learning days, and success in one
+  skill at a time.
+- **Achievements** — for learning only. Adding words earns none, and none is taken back.
+
+**A learning day** is a day on which something was finished: an exercise, a review, a practice
+or the week's film. Opening the app is not one, and neither is leaving an exercise half-way.
+Practice counts because the two-day gaps can leave a learner with nothing due.
+
+**It never claims more than it knows.** A rate from a handful of answers is not shown, a chart
+waits for two weeks with figures, and a rise or fall is stated only when both weeks can be
+compared. Otherwise the page says why not.
+
+---
+
 ## 9. My Words
 
 One searchable, paginated list. Pipeline state is deliberately not a set of tabs: the
@@ -807,3 +834,11 @@ sweep with zero unhandled exceptions is itself the acceptance criterion.
 The integration journeys are the only tests that can prove the wire contract, the
 models and the screens agree with each other, because nothing in them is stubbed:
 Flutter → ASP.NET Core → Python → Gemini → PostgreSQL and back.
+
+## Weekly reports (ADR-149)
+
+The calendar in Progress opens closed weeks, newest first. The hub offers the newest
+unread week directly. The report shows seven local days, the learner's goal, vocabulary
+growth, activity, daily missions, five skill breakdowns, review and comparisons.
+Changing language keeps the saved figures. The report never advances a word, starts a
+review, changes the reinforcement queue or requires a film.

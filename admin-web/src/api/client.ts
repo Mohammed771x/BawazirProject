@@ -1,5 +1,5 @@
 import type {
-  AiConversation, AiMessage, AttentionGroups, AuditItem, Behavior, ChangeDetail, DayDetail, ChangeInput, ChangeRow, CohortSide, DecisionDetail,
+  DifficultyFilters, DifficultyReport, AiConversation, AiMessage, AttentionGroups, AuditItem, Behavior, ChangeDetail, DayDetail, ChangeInput, ChangeRow, CohortSide, DecisionDetail,
   DecisionInput, DecisionRow, Definitions, FeedbackPage, Filters, FrictionDetail,
   InquirySummary, Investigation, Learning, Meta, MissionSettings, MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session, SkillDetail,
   SystemInfo, EventValidation, FunnelReport, StoppedWord, UserRow, TimelineEvent, User360, UsersList,
@@ -21,6 +21,7 @@ export interface AdminApi {
   logout(): Promise<void>
   meta(): Promise<Meta>
   overview(f: Filters): Promise<Overview>
+  difficulty(f: DifficultyFilters): Promise<DifficultyReport>
   learning(f: Filters): Promise<Learning>
   skill(skill: string, f: Filters): Promise<SkillDetail>
   behavior(f: Filters): Promise<Behavior>
@@ -224,6 +225,7 @@ export class HttpAdminApi implements AdminApi {
 
   meta = () => this.request<Meta>('/admin/intel/meta')
   overview = (f: Filters) => this.request<Overview>(`/admin/intel/overview${query({ ...f })}`)
+  difficulty = (f: DifficultyFilters) => this.request<DifficultyReport>(`/admin/intel/difficulty${query({ ...f })}`)
   learning = (f: Filters) => this.request<Learning>(`/admin/intel/learning${query({ ...f })}`)
   skill = (skill: string, f: Filters) =>
     this.request<SkillDetail>(`/admin/intel/skills/${skill}${query({ ...f })}`)

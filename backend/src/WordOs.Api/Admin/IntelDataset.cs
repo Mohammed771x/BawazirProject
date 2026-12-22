@@ -22,6 +22,9 @@ public sealed class AdminIntelOptions
 {
     public const string SectionName = "AdminIntel";
 
+    [System.Text.Json.Serialization.JsonIgnore] // Existing settings tables only accept scalar thresholds.
+    public DifficultyOptions Difficulty { get; init; } = new();
+
     /// <summary>
     /// A silence this long ends an application session (ADR-143).
     /// </summary>
@@ -232,12 +235,9 @@ public sealed class IntelDataset
     // ── Days ─────────────────────────────────────────────────────────────────
 
     /// <summary>The reporting day an instant falls on (ADR-052's fixed offset).</summary>
-    public DateOnly Day(DateTimeOffset t) =>
-        DateOnly.FromDateTime(t.ToOffset(TimeSpan.FromHours(Config.ReportingUtcOffsetHours)).DateTime);
+    public DateOnly Day(DateTimeOffset t) => Config.ReportingDay(t);
 
-    public DateTimeOffset StartOf(DateOnly day) =>
-        new DateTimeOffset(day.ToDateTime(TimeOnly.MinValue),
-            TimeSpan.FromHours(Config.ReportingUtcOffsetHours)).ToUniversalTime();
+    public DateTimeOffset StartOf(DateOnly day) => Config.StartOf(day);
 
     /// <summary>
     /// The first day of a day's week: Saturday, the start of the working week
@@ -324,8 +324,25 @@ public sealed class IntelDataset
     private HashSet<Guid>? _learningIds;
 
     /// <summary>Whether anything was answered in this exercise.</summary>
-    public bool IsLearning(SkillSession s) =>
-        (_learningIds ??= LearningSessions.Select(l => l.Id).ToHashSet()).Contains(s.Id);
+    public bool IsLearning(SkillSession s) => Answered(s.Id);
+
+    private bool Answered(Guid sessionId) =>
+        (_learningIds ??= LearningSessions.Select(l => l.Id).ToHashSet()).Contains(sessionId);
+
+    private readonly Dictionary<Guid, HashSet<DateOnly>> _learningDays = [];
+
+    /// <summary>
+    /// The days this learner finished some learning on (ADR-148): an exercise,
+    /// a review or a practice they answered in, or the week's film watched to
+    /// its end. Opening the app is not one, and neither is leaving half-way.
+    /// </summary>
+    /// <remarks>The learner's own streak is counted from the same days (<c>StudentProgressService</c>).</remarks>
+    public IReadOnlySet<DateOnly> LearningDaysOf(Guid userId) =>
+        _learningDays.TryGetValue(userId, out var known) ? known : _learningDays[userId] =
+            SessionsOf(userId).Where(s => s.IsComplete && Answered(s.Id)).Select(s => s.CompletedAt)
+                .Concat(ReviewsOf(userId).Where(r => r.IsComplete && Answered(r.Id)).Select(r => r.CompletedAt))
+                .Concat(Films.Where(f => f.UserId == userId).Select(f => f.WatchedAt))
+                .OfType<DateTimeOffset>().Select(Day).ToHashSet();
 
     private ILookup<Guid, AnalyticsEvent>? _screenLeft;
     private Dictionary<Guid, AnalyticsEvent>? _ended;
@@ -347,28 +364,23 @@ public sealed class IntelDataset
     {
         _screenLeft ??= Events.Where(e => e.Name == AnalyticsEventNames.ScreenLeft && e.SessionId is not null)
             .ToLookup(e => e.SessionId!.Value);
-        var screen = _screenLeft[sessionId].Sum(ScreenMs);
-        if (screen > 0) return screen;
-
         _ended ??= Events.Where(e => e.Name == AnalyticsEventNames.LearningSessionEnded && e.SessionId is not null)
             .DistinctBy(e => e.SessionId).ToDictionary(e => e.SessionId!.Value);
-        if (_ended.GetValueOrDefault(sessionId)?.DurationMs is > 0 and var measured) return measured;
-
         _sessionById ??= Sessions.ToDictionary(s => s.Id);
-        if (_sessionById.GetValueOrDefault(sessionId) is { } session) return DurationMs(session);
-
         _reviewById ??= Reviews.ToDictionary(r => r.Id);
-        return _reviewById.GetValueOrDefault(sessionId) is { CompletedAt: { } done } review
-               && done - review.StartedAt <= TimeSpan.FromMinutes(Options.SessionCapMinutes)
-            ? (done - review.StartedAt).TotalMilliseconds
-            : null;
+
+        var session = _sessionById.GetValueOrDefault(sessionId);
+        var review = _reviewById.GetValueOrDefault(sessionId);
+        return LearningTime.Of(
+            _screenLeft[sessionId].Sum(ScreenMs),
+            _ended.GetValueOrDefault(sessionId)?.DurationMs,
+            session?.StartedAt ?? review?.StartedAt,
+            session is not null ? session.CompletedAt : review?.CompletedAt,
+            TimeSpan.FromMinutes(Options.SessionCapMinutes));
     }
 
     /// <summary>One <c>screen_left</c>'s time with the app really in front.</summary>
-    public double ScreenMs(AnalyticsEvent e) =>
-        e.DurationMs is not { } ms ? 0
-        : IntelMetrics.Prop<bool?>(e, "foregroundOnly") == true ? ms
-        : UsageOf(e.UserId).PresentMs(e.OccurredAt.AddMilliseconds(-ms), e.OccurredAt);
+    public double ScreenMs(AnalyticsEvent e) => LearningTime.ScreenMs(e, () => UsageOf(e.UserId));
 
     private Dictionary<Guid, Word>? _wordById;
     public Word? WordById(Guid? id) => id is null ? null
@@ -456,6 +468,30 @@ public sealed class IntelDataset
         var reading = u.SkillLevels.FirstOrDefault(l => l.Skill == SkillType.Reading);
         return reading?.SystemAssessedLevel ?? reading?.UserSelectedLevel;
     }
+}
+
+/// <summary>
+/// How long one exercise or review was worked on, whoever is asking: the admin
+/// area over everyone, or a learner's own progress page (ADR-143, ADR-148).
+/// </summary>
+public static class LearningTime
+{
+    /// <summary>The rule <see cref="IntelDataset.LearningMs"/> describes, over what is known of one session.</summary>
+    public static double? Of(
+        double screenMs, int? measuredMs, DateTimeOffset? startedAt, DateTimeOffset? completedAt, TimeSpan cap) =>
+        screenMs > 0 ? screenMs
+        : measuredMs is > 0 ? measuredMs
+        : startedAt is { } from && completedAt is { } to && to - from <= cap ? (to - from).TotalMilliseconds
+        : null;
+
+    /// <param name="usage">Only asked for a build that let the clock run in the background.</param>
+    public static double ScreenMs(AnalyticsEvent e, Func<AppUsage> usage) =>
+        e.DurationMs is not { } ms ? 0
+        : CountsForegroundOnly(e) ? ms
+        : usage().PresentMs(e.OccurredAt.AddMilliseconds(-ms), e.OccurredAt);
+
+    public static bool CountsForegroundOnly(AnalyticsEvent e) =>
+        IntelMetrics.Prop<bool?>(e, "foregroundOnly") == true;
 }
 
 /// <summary>A period, and the one before it of the same length.</summary>

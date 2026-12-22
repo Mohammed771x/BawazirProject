@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Lexicon;
 using WordOs.Application.Abstractions;
@@ -740,6 +741,10 @@ public class SessionTests(PostgresFixture db) : IAsyncLifetime
         Assert.Contains("WRITING_CHECK_UNAVAILABLE", await unavailable.Content.ReadAsStringAsync());
         await using (var context = db.CreateContext())
         {
+            var events = await context.AnalyticsEvents.Where(e => e.SessionId == sessionId).ToListAsync();
+            var failure = Assert.Single(events, e => e.Name == AnalyticsEventNames.SkillEvaluationFailed);
+            Assert.Null(failure.Result);
+            Assert.DoesNotContain(events, e => e.Name == AnalyticsEventNames.SkillAttemptSubmitted);
             Assert.Equal(0, await context.SessionItems.Where(i => i.Id == itemId)
                 .Select(i => i.Attempts).SingleAsync());
         }

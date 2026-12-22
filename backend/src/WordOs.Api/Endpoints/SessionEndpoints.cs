@@ -917,9 +917,11 @@ public static class SessionEndpoints
         ServerEvents.Add(db, userId, AnalyticsEventNames.PracticeStarted, now,
             sessionId: session.Id, skill: skillType,
             level: skillType == SkillType.Spelling ? null : contentLevel,
-            props: reinforcement is null
-                ? (object)new { practice = isPractice, words = due.Count }
-                : new { practice = isPractice, words = 0, reinforcement = true },
+            props: DifficultyEvidence.Opened(session,
+                (level.SystemAssessedLevel ?? level.UserSelectedLevel
+                    ?? user.LevelFor(SkillType.Reading).SystemAssessedLevel
+                    ?? user.LevelFor(SkillType.Reading).UserSelectedLevel)?.ToWire(),
+                due.Count, reinforcement is not null),
             eventId: AnalyticsEventId.From(AnalyticsEventNames.PracticeStarted, session.Id));
 
         // A word back at a skill it has been judged at before. The attempt is
@@ -992,7 +994,7 @@ public static class SessionEndpoints
         // The attempt itself, which the item keeps only as a count (ADR-125).
         ServerEvents.Attempt(db, session, item.Id, item.WordId, item.Attempts,
             session.Items.Sum(i => i.Attempts), isCorrect, request.ElapsedMs, clock.GetUtcNow(),
-            new { itemType = item.Type.ToWire(), requeued, practice = session.IsPractice });
+            DifficultyEvidence.Answer(session, item, requeued, DifficultyEvidence.Rules));
 
         if (!await SaveAttemptAsync(db, ct)) return AlreadyAnswered();
 
@@ -1060,19 +1062,25 @@ public static class SessionEndpoints
             .IgnoreQueryFilters()
             .FirstAsync(w => w.Id == item.WordId, ct);
 
-        var observation = await ai.EvaluateWritingAsync(new WritingEvaluationRequest(
-            word.Text, word.Meaning, word.DefinitionEn,
-            session.LevelUsed, sentence,
-            // The feedback is the app talking to the learner, so it is written
-            // in the language they read the app in (ADR-035).
-            LearnerLanguage.From(http)), ct);
+        var observation = await DifficultyEvidence.EvaluateAsync(
+            () => ai.EvaluateWritingAsync(new WritingEvaluationRequest(
+                word.Text, word.Meaning, word.DefinitionEn,
+                session.LevelUsed, sentence,
+                // The feedback is the app talking to the learner, so it is written
+                // in the language they read the app in (ADR-035).
+                LearnerLanguage.From(http)), ct), db, session, item, request.ElapsedMs, clock, ct);
+        var evaluator = DifficultyEvidence.Version(observation.PromptVersion, observation.Model);
 
         // The fallback can spot the word, but cannot check its intended sense.
         // Leave the item current so the learner can retry without an attempt.
         if (observation.FromFallback)
+        {
+            DifficultyEvidence.Failed(db, session, item, clock.GetUtcNow(), request.ElapsedMs, "fallback", evaluator);
+            await db.SaveChangesAsync(ct);
             return Problems.Unavailable(
                 "WRITING_CHECK_UNAVAILABLE",
                 "Could not check the meaning just now. Try your sentence again in a moment.");
+        }
 
         session.RecordAiCall(
             observation.PromptVersion, observation.Model, observation.Tokens);
@@ -1089,7 +1097,7 @@ public static class SessionEndpoints
 
         ServerEvents.Attempt(db, session, item.Id, item.WordId, item.Attempts,
             session.Items.Sum(i => i.Attempts), passed, request.ElapsedMs, clock.GetUtcNow(),
-            new { itemType = item.Type.ToWire(), requeued, practice = session.IsPractice });
+            DifficultyEvidence.Answer(session, item, requeued, evaluator));
 
         // What the evaluator saw, which until now went to the phone and
         // nowhere else — so a failed sentence could not be told apart from a
@@ -1365,7 +1373,11 @@ public static class SessionEndpoints
             // A turn is not passed or failed; the conversation is, once, per
             // word, when it ends.
             passed: null, request.ElapsedMs, clock.GetUtcNow(),
-            new { itemType = "SPEAKING_TURN", practice = session.IsPractice });
+            new
+            {
+                itemType = "SPEAKING_TURN", practice = session.IsPractice, exerciseId = session.Id,
+                exerciseTemplate = DifficultyEvidence.Template(session, null), evaluationVersion = "UNSCORED",
+            });
 
         // One learner turn: how long it took them and whether it used a word
         // (ADR-125). The transcript keeps what was said; this keeps the shape.
@@ -1443,6 +1455,8 @@ public static class SessionEndpoints
         // multiply the cost of a session by however much they said.
         var spoken = new Dictionary<Guid, SpeakingWordObservation>();
         var speakingSummary = string.Empty;
+        var speakingEvaluator = DifficultyEvidence.Unknown;
+        var evaluationFailed = false;
 
         var transcript = JsonSerializer
             .Deserialize<List<TranscriptEntry>>(session!.TranscriptJson ?? "[]")
@@ -1463,22 +1477,27 @@ public static class SessionEndpoints
                 var learner = await db.Users
                     .FirstAsync(u => u.Id == session.UserId, ct);
 
-                var evaluation = await ai.EvaluateSpeakingAsync(
-                    new SpeakingEvaluationRequest(
-                        learner.DisplayName,
-                        session.LevelUsed,
-                        await DescribeWordsAsync(db, spokenWords, ct),
-                        // The latest lines, where each word's last and best
-                        // attempt is; a conversation that ran long would
-                        // otherwise outgrow what the evaluator accepts.
-                        transcript
-                            .TakeLast(Math.Max(2, config.SpeakingEvaluationTranscriptMax))
-                            .Select(t => new SpeakingTranscriptTurn(t.FromAi, t.Text))
-                            .ToList(),
-                        LearnerLanguage.From(http)),
-                    ct);
-
-                if (evaluation.FromFallback) session.MarkFallbackUsed();
+                var evaluationRequest = new SpeakingEvaluationRequest(
+                    learner.DisplayName,
+                    session.LevelUsed,
+                    await DescribeWordsAsync(db, spokenWords, ct),
+                    // The latest lines, where each word's last and best
+                    // attempt is; a conversation that ran long would
+                    // otherwise outgrow what the evaluator accepts.
+                    transcript
+                        .TakeLast(Math.Max(2, config.SpeakingEvaluationTranscriptMax))
+                        .Select(t => new SpeakingTranscriptTurn(t.FromAi, t.Text))
+                        .ToList(),
+                    LearnerLanguage.From(http));
+                var evaluation = await DifficultyEvidence.EvaluateAsync(
+                    () => ai.EvaluateSpeakingAsync(evaluationRequest, ct), db, session, null, null, clock, ct);
+                speakingEvaluator = DifficultyEvidence.Version(evaluation.PromptVersion, evaluation.Model);
+                evaluationFailed = evaluation.FromFallback;
+                if (evaluationFailed)
+                {
+                    DifficultyEvidence.Failed(db, session, null, now, null, "fallback", speakingEvaluator);
+                    session.MarkFallbackUsed();
+                }
                 session.RecordAiCall(
                     evaluation.PromptVersion, evaluation.Model, evaluation.Tokens);
 
@@ -1603,6 +1622,9 @@ public static class SessionEndpoints
                     passed: passed, level: session.LevelUsed,
                     props: new
                     {
+                        exerciseId = session.Id, itemType = DifficultyEvidence.Conversation,
+                        exerciseTemplate = DifficultyEvidence.Template(session, null),
+                        evaluationVersion = speakingEvaluator, evaluationFailed,
                         evaluated = observation is not null,
                         recordedAsUsed = session.UsedWords
                             .Contains(word.Text, StringComparer.OrdinalIgnoreCase),

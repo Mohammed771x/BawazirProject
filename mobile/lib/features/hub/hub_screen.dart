@@ -67,6 +67,19 @@ class HubScreen extends ConsumerWidget {
                 children: [
                   _Greeting(name: user?.displayName ?? ''),
                   const SizedBox(height: AppSpacing.md),
+                  if (data.unreadWeeklyReportId case final id?) ...[
+                    AppCard(
+                      color: context.colors.primaryContainer,
+                      onTap: () => context.push(Routes.report(id)),
+                      child: Row(children: [
+                        const Icon(Icons.auto_graph_rounded),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: Text(s.reportReady, style: context.text.titleSmall)),
+                        const Icon(Icons.chevron_right_rounded),
+                      ]),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   const DailyMissionCard(),
                   if (ref.watch(filmPreviewProvider)) const FilmPreviewCard(),
                   TourAnchor(

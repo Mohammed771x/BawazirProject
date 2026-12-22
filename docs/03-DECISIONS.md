@@ -7220,3 +7220,130 @@ Ten words, B1: 17–24 lines, 63–85 s, 10 of 10 words used, every line voiced,
   screenplay goes to Gemini, at a fraction of a cent each.
 - Storage: at most two films' voices per active learner, so up to about 0.8 MB each on
   Neon.
+
+## ADR-148 — The learner's own progress: the admin's definitions, in the learner's words
+
+**Status:** accepted · **Date:** 2026-12-21
+
+A learner could see each word's journey and nothing of the whole. The owner asked for one
+page: how much was learned, what is done, what is left, and how steady the learner is.
+(ADR-147 is the smart notifications, built at the same time on another branch.)
+
+### Decided
+
+1. **One definition, two readers.** Accuracy and retries moved out of `SkillSummaryFor` into
+   `AnswerFigures`, learning time into `LearningTime`. Both the admin site and
+   `StudentProgressService` read them. A test plays a word through all five skills and
+   compares every figure of the two.
+2. **Overall accuracy was wrong, and is corrected for both.** It counted every *closed*
+   question as right. A comprehension question is asked once and closes when answered wrong,
+   and a word closes after its last allowed miss. On local data Reading read 87% where 37%
+   of answers were right. The admin's figure falls on deploy; the dictionary entry says so,
+   with the date.
+   A written sentence that used its last try counts as not right: nothing on the item says.
+3. **A learning day** is a day with something finished: an exercise, a review, a practice, a
+   mission round, or the film watched to its end. Not an app open, and not an exercise left.
+   **Practice counts here and nowhere else.** Two-day gaps can leave nothing due, and a
+   streak must not punish that. "Exercises finished" still leaves practice out, as every
+   learning figure does (ADR-143). The admin has the same measure, `learning_days`.
+4. **Skill denominators hold only words whose turn has come:** passed the skill, or at it
+   now. What is left is split into ready now and opens later. Words at an earlier skill are
+   named apart.
+5. **Speaking has no accuracy.** It is one conversation with no questions, so its accuracies
+   are null and the page says why. Its success rate is real.
+6. **Deleted words leave the word counts, and the work stays.** Counts agree with the hub and
+   My Words. Accuracy, sessions, days and badges keep what was done.
+7. **Reporting day and Saturday week,** UTC+3, as in the admin site. A learner far from that
+   offset can see an evening count for the next day.
+8. **Weeks are compared up to the same moment,** and only with enough on both sides. The
+   thresholds are `StudentProgressOptions`; the server gives the verdict and the reason.
+9. **Badges come from learning, never from adding words,** and from values that only grow.
+10. **A cache that cannot be stale.** What is due is read every time, because it changes with
+    the clock. The history is kept in memory under a stamp read from the database (count and
+    last id of the learner's learning events, and deleted words). No materialized view: one
+    learner's history is a few small indexed reads, and a view would need refreshing.
+    Measured locally: 190 ms for the first call after a restart, 8–12 ms after.
+
+### Consequences
+
+- **Migration `StudentWeeklyGoal`**: one nullable column on `users`, with a check. The running
+  API ignores it, so apply it before the deploy.
+- `GET /words` takes `skill`. The tab bar has a fourth tab.
+- No AI call and no new service.
+- Tests: `StudentProgressTests.cs`, `ProgressRulesTests.cs`, `student_progress_test.dart`.
+
+## ADR-149 — Closed weekly reports (2026-12-21)
+
+The learner can reopen a week years later. The progress page changes with each exercise,
+so a report needs its own immutable snapshot. The report worker reads a consistent
+PostgreSQL snapshot at repeatable-read isolation and inserts a row once. The unique
+learner/week key arbitrates races across API instances. First view is a separate atomic
+receipt after the phone displays the report. A history read never marks a week viewed.
+
+- The cycle includes all of Friday by default. Publication starts at the following local
+  midnight, including the final minute and any answers given in it. Local dates use
+  the last known phone zone, then the available offset, then the configured fallback.
+  During travel this may differ from the fixed reporting day on the live progress tab.
+- Eligibility requires a learner account with completed onboarding created before close.
+  The first sweep covers the most recent complete cycle, including a learner's partial
+  registration week. Later sweeps catch up missing weeks oldest first. The learner's
+  current goal and last known zone are captured at generation. Earlier settings cannot
+  be inferred during downtime. A change of report day skips overlapping cycles.
+- Word milestones and deletion/archive timestamps determine the active balance at close.
+  Additions, completions and activations are historical events even for a later deletion.
+  A word counts once across answered exercises, speaking assessments, answered reviews
+  and reviewed reinforcement. Pressing Start or being offered a word is insufficient.
+- Answers follow their own timestamps. Speaking counts per-word judgments, since turns
+  do not have a score. Retry share is repeat submissions divided by all scored submissions.
+  The live page instead describes the proportion of questions needing another try.
+  Only regular weekly review answers enter the weekly review scores.
+- A learning day requires a finished activity with a recorded learning start. Practice
+  counts toward days and has a separate count. Official exercise/review time uses
+  foreground screen measurements, then measured session duration, then capped wall time.
+  Missing measurements or empty denominators remain null. The mission rate is completed
+  assigned missions divided by assigned missions with at least one item.
+- Count changes show the two counts. First-attempt skill comparisons require the configured
+  sample on both sides, a positive baseline and membership for the whole comparison week.
+  A previous report supplies the baseline when present. The first comparison can read
+  historical evidence once. The server chooses a message key and saves its inputs.
+  Arabic and English templates allow language changes without recomputation.
+- Notification is the latest unread report on the hub. Publication requires no device
+  token. Film results, film analytics and dependencies are deferred by the owner.
+
+## ADR-150 — Skill difficulty for administrators (2026-12-21)
+
+The Owner and Analyst can compare official exercises at `/admin/difficulty`.
+The server reads the unified event log and the existing sessions. It leaves
+learning rules, retries, spaced repetition and weekly snapshots unchanged.
+
+- Cohort by exercise opening in the reporting calendar. Count one delivered
+  exercise per session, including a later deletion. A legacy first answer can
+  establish an opening. Exclude free practice and unfinished build claims.
+  Use outcomes observed through the time of the query. An exercise passes
+  on completion with successes for every target. A retry is a repeated
+  answer in the selected slice or a return to a previously judged target.
+  Explicit departure, replacement or over 24 hours since the last tracked
+  interaction counts as abandonment while incomplete (`AbandonAfterHours`).
+- Accuracy counts scored answers, first accuracy only ordinal one. Speaking
+  uses per-word verdicts and elapsed time per learner turn. Filter out
+  fallback judgements, evaluator outages, and missing or out-of-range
+  timings. Show raw evaluator failures separately. Each exercise may feature
+  in multiple slices and contributes once to the overall activity denominator.
+- Display both the mean number of graded answers in passed exercises and the
+  mean skill-attempt ordinal on passed words. Recovery spans the first recorded
+  failure to later success for the same learner, word and skill, including
+  scheduled waits. Words still awaiting success have no recovery observation.
+- The exploratory index is the weighted sum of first-failure fraction (35),
+  retry fraction (25), abandonment fraction (25) and
+  `clamp(meanMs / normalMs - 1, 0, 1)` (15). Baselines in seconds are Reading
+  20, Listening 25, Speaking 30, Spelling 15 and Writing 60. These starting
+  assumptions should be calibrated against observed populations.
+- Each selection needs 30 valid attempts, 10 exercises, 5 learners and, when
+  weighted, 10 first answers and 10 timings. Withhold scores, rankings,
+  comparisons in charts and interpretive flags below these limits. Keep raw
+  counts and descriptive metrics visible. The score guides investigation.
+  Exercise design, content and evaluator changes can all affect it.
+- `AdminIntel:Difficulty` in the API configuration controls thresholds,
+  baselines, weights and alert cutoffs. Startup validates the settings and
+  weights must sum to 100. The page receives settings and computed metrics
+  from the same request. Historical records retain unknown dimensions.

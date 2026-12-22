@@ -1342,6 +1342,7 @@ class MockEngine {
   WordPage words(
     MockUser user,
     WordState? state, {
+    SkillType? skill,
     String? query,
     int page = 0,
     int? pageSize,
@@ -1350,6 +1351,9 @@ class MockEngine {
     final term = (query ?? '').trim().toLowerCase();
     final items = user.words
         .where((w) => state == null || w.state == state)
+        .where((w) =>
+            skill == null ||
+            (w.state == WordState.learning && w.currentSkill == skill))
         .where((w) =>
             term.isEmpty ||
             w.text.toLowerCase().contains(term) ||
@@ -2383,6 +2387,7 @@ class MockEngine {
   SessionResult completeSession(MockUser user, String sessionId) {
     final session = _requireSession(user, sessionId);
     session.finishes?.call();
+    if (session.isPractice) user.practisedAt.add(now);
     final skill = session.skill;
     final outcomes = <WordOutcome>[];
 
@@ -2825,6 +2830,7 @@ class MockEngine {
       user.lastReviewWordIds = review.wordIds.toList();
     }
     review.finishes?.call();
+    user.practisedAt.add(now);
     _reviews.remove(reviewId);
     // Note: no word state is touched here — measurement only (rule R9).
     return WeeklyReviewResult(
@@ -3464,6 +3470,10 @@ class MockUser {
   List<MockWord> get words =>
       [for (final w in allWords) if (w.state != WordState.deleted) w];
   DateTime? lastWeeklyReviewAt;
+
+  /// Practice and reviews finished, and the weekly goal chosen (ADR-148).
+  final List<DateTime> practisedAt = [];
+  int? weeklyGoalDays;
 
   // Today's mission (ADR-145, ADR-146).
   ReinforcementMode? reinforcedBy;

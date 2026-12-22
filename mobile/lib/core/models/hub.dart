@@ -165,14 +165,17 @@ class HubState {
     required this.skills,
     required this.weeklyReview,
     required this.vocabulary,
+    this.unreadWeeklyReportId,
   });
 
   final DailyProgress dailyProgress;
   final List<SkillCard> skills;
   final WeeklyReviewStatus weeklyReview;
   final VocabularyCounts vocabulary;
+  final String? unreadWeeklyReportId;
 
   factory HubState.fromJson(Map<String, dynamic> json) => HubState(
+        unreadWeeklyReportId: json['unreadWeeklyReportId'] as String?,
         dailyProgress: DailyProgress.fromJson(
             json['dailyProgress'] as Map<String, dynamic>? ?? const {}),
         skills: (json['skills'] as List<dynamic>? ?? const [])
@@ -185,6 +188,7 @@ class HubState {
       );
 
   Map<String, dynamic> toJson() => {
+        if (unreadWeeklyReportId != null) 'unreadWeeklyReportId': unreadWeeklyReportId,
         'dailyProgress': dailyProgress.toJson(),
         'skills': skills.map((e) => e.toJson()).toList(),
         'weeklyReview': weeklyReview.toJson(),

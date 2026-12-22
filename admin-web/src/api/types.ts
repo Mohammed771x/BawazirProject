@@ -810,3 +810,76 @@ export interface AiMessage {
   sources: AiSource[]
   attachments: AiAttachment[]
 }
+
+// The report uses exercise-time versions and levels (ADR-150).
+export interface DifficultyFilters extends Filters {
+  exerciseType?: string
+  template?: string
+  evaluationVersion?: string
+}
+
+export interface DifficultyOptions {
+  minimumAttempts: number
+  minimumLearners: number
+  minimumActivities: number
+  minimumTimed: number
+  minimumFirst: number
+  maxResponseMs: number
+  firstWeight: number
+  retryWeight: number
+  abandonWeight: number
+  timeWeight: number
+  highFailure: number
+  highRetry: number
+  highAbandonment: number
+  slowMultiple: number
+  repeatedErrors: number
+  normalMs: Record<Skill, number>
+}
+
+export interface DifficultyRow {
+  skill: Skill
+  exerciseType: string | null
+  template: string | null
+  evaluationVersion: string | null
+  learners: number
+  started: number
+  completed: number
+  passed: number
+  abandoned: number
+  retried: number
+  attempts: number
+  firstAttempts: number
+  timed: number
+  evaluationErrors: number
+  errorActivities: number
+  repeatedEvaluationErrors: boolean
+  firstAttemptAccuracy: number | null
+  overallAccuracy: number | null
+  failureRate: number | null
+  passRate: number | null
+  retryRate: number | null
+  abandonmentRate: number | null
+  averageResponseMs: number | null
+  normalMs: number
+  averageAttemptsPerCompletion: number | null
+  averageAttemptsPerWord: number | null
+  averageRecoveryHours: number | null
+  recoveredWords: number
+  index: number | null
+  insufficient: string[]
+  flags: string[]
+}
+
+export interface DifficultyReport {
+  period: Period
+  settings: DifficultyOptions
+  abandonAfterHours: number
+  types: string[]
+  templates: string[]
+  evaluators: string[]
+  versions: string[]
+  skills: DifficultyRow[]
+  ranking: Skill[]
+  exercises: DifficultyRow[]
+}

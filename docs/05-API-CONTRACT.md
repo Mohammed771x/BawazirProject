@@ -279,6 +279,55 @@ handed one item at a time instead of a fixed list.
 
 > The client renders `availability` verbatim. It never computes it (R1).
 
+## My progress (ADR-148)
+
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/progress` | `StudentProgress` |
+| PUT | `/progress/goal` | `{days: 1–7}` → `{goalDays}` |
+
+```jsonc
+{
+  "generatedAt": "…", "today": "2026-12-21",
+  // Words the learner still has. added = inProgress + active + archived.
+  // awaitingPractice = every hub `dueWordCount` added up. nextReadyAt only when it is 0.
+  "vocabulary": { "added":46, "inProgress":38, "active":5, "archived":3, "awaitingPractice":21, "nextReadyAt":null },
+  "skills": [                      // in pipeline order
+    { "skill":"READING",
+      "eligible":46, "completed":32, "pending":14,     // eligible = completed + pending
+      "readyNow":3, "opensLater":11,                   // pending = readyNow + opensLater
+      "notReached":0, "nextOpensAt":"…",               // notReached is in no denominator
+      "questions":39, "answers":54, "wordsJudged":14,
+      // Shares 0–1, null when there is nothing to divide by. Speaking's accuracies
+      // and retry rate are always null: a conversation has no questions.
+      "firstAttemptAccuracy":0.28, "overallAccuracy":0.30, "successRate":0.43, "retryRate":0.21,
+      // false: known, and too few to show. The app says so instead of the figure.
+      "accuracyReady":true, "successReady":true } ],
+  "week": { "from":"2026-12-19", "to":"2026-12-25",    // Saturday to Friday, reporting day
+            "learningDays":2, "sessions":2, "practice":0, "skillsCompleted":4,
+            "wordsAdded":11, "wordsActivated":0,
+            "learningMinutes":null,                    // null: exercises done, time not known
+            "days":[{ "date":"2026-12-19", "today":false, "future":false, "learned":true, "sessions":1, "practice":0 }] },
+  "totals": { "sessions":11, "learningDays":6, "learningMinutes":65.1 },
+  "consistency": { "currentStreak":1, "longestStreak":2, "learnedToday":true, "learningDaysThisWeek":2,
+                   "goalDays":4, "goalChosen":false, "goalMet":false },
+  // stage: NEW_WORD | MEANING_SELECTED | SKILL | ACTIVE. `here` = words at it now.
+  "journey": [{ "stage":"SKILL", "skill":"READING", "passed":32, "here":14 }],
+  // verdict: UP | DOWN | SAME | NOT_ENOUGH. With NOT_ENOUGH both figures are null and
+  // reason is WEEK_JUST_STARTED | NO_PREVIOUS_WEEK | PREVIOUS_WEEK_QUIET | FEW_ANSWERS.
+  "comparison": [{ "metric":"ACCURACY", "current":0.88, "previous":0.80, "verdict":"UP", "reason":null }],
+  "trends": { "weeks":[{ "weekStart":"2026-12-19", "current":true, "learningDays":2, "wordsActivated":0,
+                         "answers":6, "accuracy":null,
+                         "skills":[{ "skill":"READING", "wordsJudged":0, "successRate":null }] }],
+              "accuracyReady":true, "countsReady":true, "skillsReady":["READING"] },
+  // key: ACTIVE_WORDS | STREAK | ACTIVITIES | ALL_SKILLS
+  "badges": [{ "key":"STREAK", "value":2, "earned":null, "next":3 }]
+}
+```
+
+> Metrics are `ACCURACY`, `LEARNING_DAYS`, `SKILLS_COMPLETED`, `WORDS_ACTIVATED`. The app
+> draws verdicts and never compares anything itself (R1). Definitions: ADR-148.
+
 ## Daily Mission (ADR-145, ADR-146)
 
 | Method | Path | Body → Response |
@@ -346,7 +395,7 @@ None of this changes a word's state, a skill's status or schedule, a level or an
 | POST | `/words` | `{senseId, text?, meaning?}` → `Word` — a lexicon sense |
 | POST | `/words` | `{text, customMeaning}` → `Word` — a meaning the learner wrote, AI-checked; a rejected meaning is never saved (ADR-072, ADR-074, ADR-112) |
 | POST | `/words` | `{text, fromSessionId}` → `Word` — the meaning that passage gave it (ADR-073) |
-| GET | `/words?state=LEARNING\|ACTIVE\|ARCHIVED&q=&page=&pageSize=&offset=` | → `{items:[Word], total, page, pageSize, hasMore}` — newest first; `offset` (a row) replaces `page` when given; `pageSize` defaults to 50, capped at 100 (ADR-127) |
+| GET | `/words?state=LEARNING\|ACTIVE\|ARCHIVED&skill=&q=&page=&pageSize=&offset=` | → `{items:[Word], total, page, pageSize, hasMore}` — newest first; `skill` keeps the words now at that skill (ADR-148); `offset` (a row) replaces `page` when given; `pageSize` defaults to 50, capped at 100 (ADR-127) |
 | GET | `/words/{id}` | → `WordDetail` |
 | DELETE | `/words/{id}` | → `204` — the learner removes it (ADR-071) |
 | PATCH | `/words/{id}/meaning` | `{meaning}` → `Word` — rewrite the Arabic meaning, keeping the journey (ADR-101, ADR-112) |
@@ -1129,6 +1178,7 @@ Each response carries `period: {from, to, prevFrom, prevTo, days, learners}`;
 |---|---|---|
 | GET | `/admin/intel/meta` | who is asking, whether they see contact details, filter vocabularies, when tracking began |
 | GET | `/admin/intel/overview` | `{period, health:[Kpi], engagement:[DayPoint], funnel:[FunnelStage], lifecycle, skills:[SkillSummary], signals:[Signal]}` |
+| GET | `/admin/intel/difficulty` | `{period, settings, abandonAfterHours, types, templates, evaluators, versions, skills, ranking, exercises}` (ADR-150) |
 | GET | `/admin/intel/learning` | `{period, skills:[{current, previous}], failures:[SkillFailures], categories, levels:{flows, bySkill, byLevel, distribution}, weeklyReview, mostFailedWords}` |
 | GET | `/admin/intel/skills/{skill}` | one skill drilled down: `summary, previous, content, failures, byUser, byLevel, daily, attempts, next, words, mostTranslated, levelFlows, byVersion` (`byVersion`: per prompt version and model — ADR-132) |
 | GET | `/admin/intel/behavior` | `{period, tracked, friction:[FrictionItem], time, content, mostTranslated, screens, errors}` |
@@ -1152,6 +1202,21 @@ Each response carries `period: {from, to, prevFrom, prevTo, days, learners}`;
 | GET | `/admin/intel/system` | configuration, thresholds, tracking health (24 h), app versions, admins |
 | GET | `/admin/intel/validation` | `{period, sessionTimeoutMinutes, events, checks:[{key, label, status, count, meaning, examples}], comparison:[{key, before, after, prevBefore, prevAfter, why}], echoesByVersion, echoesByUser}` — the event log checked, and each figure under its old and new definition (ADR-143). `status`: `ok`, `info`, `warn` (history, handled), `fail` |
 | GET | `/admin/intel/audit` | Owner only — last 200 admin actions |
+
+**Skill difficulty (ADR-150).** In addition to global filters, accept
+`exerciseType`, `template` and `evaluationVersion`. For this route `version`
+selects the app version on the event and `level` the level recorded at exercise
+opening. Dates select opening days. Unknown skill returns 400.
+The lookup arrays include available filter values. Each skill and
+skill/type/template/evaluator group exposes activity and sample counts,
+first and overall accuracy, failure, pass, retry and abandonment fractions,
+mean and reference response milliseconds, attempts per successful exercise
+and per passed word, recovery hours, evaluator errors and affected exercises.
+`repeatedEvaluationErrors` filters raw counts even during a complete outage.
+A missing denominator gives null. When the sample is too small, `index` is
+null, `insufficient` lists the missing thresholds and `flags` is empty.
+`ranking` contains eligible skill names ordered by descending index.
+Group counts can overlap where an exercise included several kinds of question.
 
 ```jsonc
 // Investigation — data, interpretation and hypothesis kept apart
@@ -1263,3 +1328,26 @@ its "after" runs from `implementedOn` to `reviewOn` (or the baseline's length).
 A change measures `windowDays` on each side of `shippedOn`. While "after" is
 incomplete, additive counts are scaled to the baseline's length.
 
+
+## Weekly reports (ADR-149)
+
+All learner routes require the caller's token. Another learner's report returns 404.
+
+| Method | Path | Result |
+|---|---|---|
+| GET | /api/hub?timeZone=Asia%2FKolkata | Saves the phone's timezone when changed. Adds nullable unreadWeeklyReportId for the newest report. |
+| GET | /api/weekly-reports | reports, newest first. Each row carries id, weekStart, weekEnd, learningDays, totalWordsActivated and viewedAt. |
+| GET | /api/weekly-reports/{id} | id, weekStart, weekEnd, generatedAt, viewedAt, snapshot. No side effects. |
+| POST | /api/weekly-reports/{id}/view | Empty body. Returns 204 on both first and repeated acknowledgements. |
+| GET | /api/admin/weekly-reports?weekEnd=2026-12-18 | Owner only. Omit the inclusive end date to aggregate all weeks. |
+
+Snapshot v1 contains version, timeZone, from, until, stats, goalDays, goalMet, changes
+and message. Dates are ISO local dates. Instant bounds are UTC, with until excluded.
+Stats contains added, practiced, completedAllSkills, activated, active, learningDays,
+sessions, practice, skillsCompleted, durationMs, learnedDates, missions,
+missionsCompleted, missionRate, skills and review. Each skill has skill, attempts,
+firstAttempts, firstAttemptAccuracy, overallAccuracy and retryRate. Review has words,
+correct, incorrect, firstAttemptAccuracy and overallAccuracy. Fractions are nullable.
+Each change has metric, current, previous and direction (UP, DOWN or SAME). Skill
+changes are first-attempt accuracies in whole percentage points. Other values are counts.
+Message is one of GOAL, ACTIVATED, PRACTICED, ADDED, LEARNED or START.

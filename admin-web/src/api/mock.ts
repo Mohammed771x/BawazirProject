@@ -1,6 +1,6 @@
 import type { AdminApi, FunnelQuery } from './client'
 import type {
-  AiConversation, AiMessage, AttentionGroups, Behavior, ChangeDetail, ChangeInput, DayDetail, ChangeRow, CohortSide, DecisionDetail, DecisionInput,
+  DifficultyFilters, DifficultyReport, AiConversation, AiMessage, AttentionGroups, Behavior, ChangeDetail, ChangeInput, DayDetail, ChangeRow, CohortSide, DecisionDetail, DecisionInput,
   DecisionRow, Definitions, Evaluation, FeedbackItem, FeedbackPage, Filters, FrictionDetail, FunnelReport, FunnelResult, StopReason,
   FrictionItem, InquirySummary, Investigation, Kpi, Learning, MeasureDef, Meta, MissionSettings, MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session,
   Skill, SkillDetail, SkillSummary, TimelineEvent, User360, UserRow,
@@ -200,6 +200,10 @@ export class MockAdminApi implements AdminApi {
         { severity: 'low', area: 'feedback', title: '3 ملاحظات جديدة من المستخدمين', detail: 'لم تُقرأ بعد', link: '/feedback' },
       ],
     })
+  }
+
+  difficulty(f: DifficultyFilters): Promise<DifficultyReport> {
+    return wait(mockDifficulty(f))
   }
 
   learning(f: Filters): Promise<Learning> {
@@ -708,3 +712,42 @@ const AI_CONVERSATIONS: AiConversation[] = [
   { id: 'ai-1', title: 'وضع Listening هذا الشهر', archived: false, createdAt: iso(2), updatedAt: iso(2) },
 ]
 const AI_MESSAGES: Record<string, AiMessage[]> = {}
+
+function mockDifficulty(f: DifficultyFilters): DifficultyReport {
+  const types = ['TARGET_WORD', 'COMPREHENSION', 'SPEAKING_CONVERSATION', 'WRITING_TASK', 'SPELLING_TASK']
+  const templates = ['reading-v3', 'listening-v2', 'conversation-v2', 'WRITE_SENTENCE', 'TILES/AUDIO']
+  const evaluators = ['answer-key-v1', 'answer-key-v1', 'speaking-eval-v2', 'writing-eval-v4', 'answer-key-v1']
+  const versions = ['1.4.0']
+  const normalMs = { READING: 20000, LISTENING: 25000, SPEAKING: 30000, SPELLING: 15000, WRITING: 60000 }
+  const settings = {
+    minimumAttempts: 30, minimumActivities: 10, minimumLearners: 5, minimumFirst: 10, minimumTimed: 10,
+    maxResponseMs: 600000, firstWeight: 35, retryWeight: 25, abandonWeight: 25, timeWeight: 15,
+    highFailure: .4, highRetry: .35, highAbandonment: .25, slowMultiple: 1.5, repeatedErrors: 3, normalMs,
+  }
+  const rows = SKILLS.map((skill, i) => {
+    const first = [90, 80, 55, 50, 85][i]
+    const retry = [10, 20, 40, 50, 15][i]
+    const abandoned = [5, 10, 30, 25, 10][i]
+    const scale = [1, 1.2, 1.6, 1.7, 1.1][i]
+    const passed = [70, 60, 35, 30, 65][i]
+    const errors = skill === 'WRITING' ? 6 : 0
+    return {
+      skill, exerciseType: types[i], template: templates[i], evaluationVersion: evaluators[i],
+      learners: 58, started: 100, completed: 100 - abandoned, passed, abandoned, retried: retry,
+      attempts: 300, firstAttempts: 200, timed: 300, evaluationErrors: errors, errorActivities: errors, repeatedEvaluationErrors: errors > 0,
+      firstAttemptAccuracy: first / 100, overallAccuracy: (first - 5) / 100, failureRate: (105 - first) / 100,
+      passRate: passed / 100, retryRate: retry / 100, abandonmentRate: abandoned / 100,
+      averageResponseMs: normalMs[skill] * scale, normalMs: normalMs[skill],
+      averageAttemptsPerCompletion: 3, averageAttemptsPerWord: 1.4, averageRecoveryHours: 55, recoveredWords: 35,
+      index: [7.25, 17.5, 42.25, 46.75, 13][i], insufficient: [],
+      flags: [...(first <= 55 ? ['failure', 'retry', 'abandonment', 'slow'] : []), ...(errors ? ['evaluation'] : [])],
+    }
+  }).filter(r => (!f.skill || f.skill === r.skill) && (!f.exerciseType || f.exerciseType === r.exerciseType)
+    && (!f.template || f.template === r.template) && (!f.evaluationVersion || f.evaluationVersion === r.evaluationVersion)
+    && (!f.version || versions.includes(f.version)))
+  return {
+    period: period(f), settings, abandonAfterHours: 24, types, templates, versions, evaluators: [...new Set(evaluators)],
+    skills: rows.map(r => ({ ...r, exerciseType: null, template: null, evaluationVersion: null })),
+    ranking: rows.toSorted((a, b) => b.index - a.index).map(r => r.skill), exercises: rows,
+  }
+}

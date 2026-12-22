@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 
 import '../models/models.dart';
 import 'api_providers.dart';
@@ -589,7 +590,38 @@ class HttpWordOsApi implements WordOsApi {
           await _post('/placement/$sessionId/complete', const {}));
 
   @override
-  Future<HubState> hub() async => HubState.fromJson(await _get('/hub'));
+  Future<HubState> hub() async {
+    String? zone;
+    try {
+      zone = (await FlutterTimezone.getLocalTimezone()).identifier;
+    } catch (_) {
+      // The UTC offset header still reaches the API without a platform plugin.
+    }
+    return HubState.fromJson(await _get('/hub', {'timeZone': ?zone}));
+  }
+
+  @override
+  Future<List<ReportSummary>> weeklyReports() async {
+    final body = await _get('/weekly-reports');
+    return (body['reports'] as List).cast<Map<String, dynamic>>()
+        .map(ReportSummary.fromJson).toList();
+  }
+
+  @override
+  Future<WeeklyReport> weeklyReport(String id) async => WeeklyReport.fromJson(
+      await _get('/weekly-reports/${Uri.encodeComponent(id)}'));
+
+  @override
+  Future<void> markReportViewed(String id) =>
+      _post('/weekly-reports/${Uri.encodeComponent(id)}/view');
+
+  @override
+  Future<StudentProgress> progress() async =>
+      StudentProgress.fromJson(await _get('/progress'));
+
+  @override
+  Future<void> setWeeklyGoal(int days) =>
+      _put('/progress/goal', {'days': days});
 
   @override
   Future<DailyMission> dailyMission() async =>
@@ -709,6 +741,7 @@ class HttpWordOsApi implements WordOsApi {
   @override
   Future<WordPage> words({
     WordState? state,
+    SkillType? skill,
     int page = 0,
     int? pageSize,
     int? offset,
@@ -716,6 +749,7 @@ class HttpWordOsApi implements WordOsApi {
   }) async =>
       WordPage.fromJson(await _get('/words', {
         if (state != null) 'state': state.wire,
+        'skill': ?skill?.wire,
         if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
         'page': page,
         'pageSize': ?pageSize,

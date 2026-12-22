@@ -108,6 +108,7 @@ PostgreSQL computes the same value with `md5(key)::uuid`.
 | `practice_started` | an exercise's content is built and handed over. Resuming it is not a second one | | session |
 | `learning_session_started` | the first answer in an exercise or review | | session |
 | `skill_attempt_submitted` | an answer is judged, at any skill | tries at **this question** (a Speaking turn's number) | session + question + attempt |
+| `skill_evaluation_failed` | Writing or Speaking evaluation returned a fallback or hit capacity | pending question attempt if applicable | one failed evaluation call |
 | `skill_retry_started` | an exercise opens on a word already judged at this skill | the attempt now beginning, at **this skill** | session + word |
 | `skill_passed` | the word passes the skill | tries at **this skill** | session + word |
 | `skill_failed` | the word's attempt at the skill fails and it is rescheduled | tries at **this skill** | session + word |
@@ -125,6 +126,24 @@ decided once per word, when the exercise ends.
 went the way it did), `review_answered`, `session_abandoned` (an exercise left,
 answered in or not; written before its row is deleted), `ai_call`,
 `reminders_planned`.
+
+### Exercise dimensions (ADR-150)
+
+- `practice_started` records the session ID as `exerciseId`, the first `itemType`,
+  `exerciseTemplate`, target count, practice flag and the assessed or chosen
+  `studentLevel` at opening. Spelling borrows Reading when needed.
+- `skill_attempt_submitted` retains the server answer ID, learner, session, skill,
+  word where applicable, ordinal, result, elapsed milliseconds, app version and
+  timestamp. Its properties add `exerciseId`, `itemId` for item exercises,
+  `itemType`, `exerciseTemplate` and `evaluationVersion`. Reading and Listening
+  use the content prompt, Writing the task key and Spelling the input and clue.
+  Rule checks use `answer-key-v1`. AI decisions carry prompt version and model
+  when reported. Missing attribution is `UNKNOWN`.
+- Conversation turns are unscored and supply timings. The session's
+  `speaking_word_evaluated` rows supply outcomes, evaluator and `evaluationFailed`.
+  One `skill_evaluation_failed` event records the failed call and reason
+  (`capacity` or `fallback`), even for a conversation with several words.
+  It carries no pass/fail result. These dimensions contain no learner text.
 
 ### Renamed
 
@@ -168,8 +187,23 @@ figure leaves out.
 | Exercises opened | `practice_started`, practice left out |
 | Learning time | `screen_left` without background time, else the server's active duration, else the wall clock of one finished within the cap |
 | Words added, passed, failed, activated | `words` and `word_events`, the source of truth. The events are checked against them |
+| Learning days, streaks | an exercise, review or practice completed and answered in, or a film watched to its end. `IntelDataset.LearningDaysOf`, and the learner's own page (ADR-148) |
+| Accuracy, retries | `AnswerFigures`, over `session_items`: the admin site and the learner's page |
 | Funnels, conversion, drop-off, cohorts | `IntelFunnel` ([`13-LEARNING-FUNNEL.md`](13-LEARNING-FUNNEL.md)) |
 
 The formulas are in `IntelMeasures.cs`. The checks are in
 `EventValidation.cs`, at `GET /api/admin/intel/validation` and in
 Settings → التحقق من الأحداث.
+
+## Weekly report analytics (ADR-149)
+
+The owner endpoint `GET /api/admin/weekly-reports` reads durable receipts. Each
+report contributes once. There is no additional mobile analytics event on rendering.
+
+| Field | Definition |
+|---|---|
+| generated, viewed, viewRate | Saved reports, reports with viewed_at, and viewed / generated |
+| goalsCompleted, goalCompletionRate | Frozen goal met, and goalsCompleted / generated |
+| returnWindowDays, returnEligible, returned, returnRate | Reports viewed for at least the full window, with a subsequent app_open in that window in a different visit when a visit ID was recorded. Rate is returned / returnEligible |
+
+Empty denominators are null. The return window defaults to seven days.

@@ -601,3 +601,18 @@ table.table { width: 100%; border-collapse: collapse; font-size: 13px; }
   .chat-main { height: calc(100vh - 140px); }
   .msg.user .msg-body { max-width: 92%; }
 }
+
+/* Skill difficulty */
+.difficulty-filters, .difficulty-weights { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,155px),1fr)); }
+.difficulty-filters label { display: grid; gap: 5px; font-size: 12px; color: var(--text-2); }
+.difficulty-filters :is(select,input) { width: 100%; min-width: 0; }
+.difficulty-weights { grid-template-columns: repeat(auto-fit,minmax(95px,1fr)); gap: 8px; }
+.difficulty-weights div { background: var(--surface-2); padding: 12px; border-radius: 12px; font-size: 12px; }
+.difficulty-weights strong { display: block; color: var(--brand-text); font-size: 21px; }
+.difficulty-note, .difficulty-rules p { font-size: 13px; line-height: 1.85; color: var(--text-2); margin: 12px 0 0; }
+.difficulty-rules summary { cursor: pointer; font-weight: 700; }
+.difficulty-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.difficulty-table small { display: block; margin-top: 3px; font-size: 11px; color: var(--text-2); }
+.difficulty-table .badge { margin: 2px; }
+.difficulty-table :is(td,th):first-child { position: sticky; inset-inline-start: 0; background: var(--surface); z-index: 1; }
+.difficulty-low { font-size: 12px; color: var(--text-2); display: block; max-width: 155px; white-space: normal; }

@@ -6,6 +6,7 @@ using WordOs.Domain.Lexicon;
 using WordOs.Domain.Missions;
 using WordOs.Domain.Placement;
 using WordOs.Domain.Review;
+using WordOs.Domain.Progress;
 using WordOs.Domain.Sessions;
 using WordOs.Domain.Users;
 using WordOs.Domain.Words;
@@ -39,6 +40,8 @@ public class WordOsDbContext(
     /// </remarks>
     private string ActiveEdition =>
         configuration?.LexiconEdition ?? LexiconEditions.OewnAwn;
+
+    public DbSet<WeeklyReport> WeeklyReports => Set<WeeklyReport>();
 
     public DbSet<User> Users => Set<User>();
 
@@ -158,6 +161,20 @@ public class WordOsDbContext(
         // Enums are stored as text, not ordinals: a readable database, and
         // inserting a value in the middle of an enum can never silently
         // re-map existing rows.
+        b.Entity<WeeklyReport>(e =>
+        {
+            e.ToTable("weekly_reports");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.UserId, x.WeekStart }).IsUnique();
+            e.HasIndex(x => x.WeekEnd);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(x => x.ReportStatus).HasMaxLength(16);
+            e.Property(x => x.ReportDataJson).HasColumnType("jsonb");
+            e.Property(x => x.ViewedSessionId).HasMaxLength(64);
+            foreach (var property in e.Metadata.GetProperties())
+                property.SetColumnName(System.Text.Json.JsonNamingPolicy.SnakeCaseLower.ConvertName(property.Name));
+        });
+
         b.Entity<User>(e =>
         {
             e.ToTable("users");
@@ -178,6 +195,7 @@ public class WordOsDbContext(
             // outstanding code per account, and a new column needs no fresh
             // GRANT to the runtime role on Neon, where a new table does (ADR-079).
             e.Property(x => x.EmailCodeHash).HasMaxLength(256);
+            e.ToTable(t => t.HasCheckConstraint("CK_users_weekly_goal", "\"WeeklyGoalDays\" BETWEEN 1 AND 7"));
 
             e.HasMany(x => x.Interests)
                 .WithOne().HasForeignKey(x => x.UserId)

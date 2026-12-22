@@ -740,3 +740,24 @@ The container is the same on any host. Moving to a paid instance, a VPS, or
 splitting the two services apart again is configuration, not code: the API finds
 the AI service at `Ai__BaseUrl` and the database at `ConnectionStrings__WordOs`,
 and neither knows or cares where they are.
+
+## Weekly reports (ADR-149)
+
+Apply StudentWeeklyGoal then WeeklyReports and the weekly_reports runtime grant in
+`backend/migrate-neon.sh` before deploying the API. The hub uses the new table.
+Keep the API running for punctual publication. It sweeps on startup and at intervals.
+If the host sleeps, publication resumes when it wakes. An idle host cannot send a
+real-time push. The latest unread report appears when the hub refreshes.
+
+| Environment variable | Default |
+|---|---|
+| WeeklyReports__Enabled | true |
+| WeeklyReports__ReportDay | Friday |
+| WeeklyReports__DefaultTimeZone | Asia/Riyadh |
+| WeeklyReports__PollMinutes | 5 |
+| WeeklyReports__BatchSize | 100 |
+| WeeklyReports__ReturnWindowDays | 7 |
+
+Disabling generation keeps existing reports readable. Run the PostgreSQL integration
+test `WeeklyReportTests` on a local throwaway database before rollout. Never use
+production migration credentials for the test fixture.
