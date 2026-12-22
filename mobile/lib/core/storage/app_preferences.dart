@@ -94,21 +94,24 @@ abstract class AppPreferences {
 
   Future<void> setOnboardingSeen(bool seen);
 
-  /// Whether this installation raises daily reminders (ADR-076).
-  ///
-  /// Device-local, and not a contradiction of rule R4. What is being stored is
-  /// not learning state: it is whether *this phone* should set alarms for
-  /// itself. A learner with the app on a tablet they use at home and a phone
-  /// they carry has a real reason to want one and not the other, and a
-  /// server-side flag could not express it.
-  ///
-  /// Defaults to on. The OS still asks before a single notification is shown,
-  /// so a learner who does not want them says no once and is never asked again;
-  /// defaulting to off would mean the feature never ran for anybody who did not
-  /// go looking for a switch.
+  /// Where the reminders switch was before 1.5.0 (ADR-076). Nothing writes it
+  /// any more: the choice is the account's now (ADR-147), and this is read so
+  /// that a learner who had switched them off here stays off.
   bool get remindersEnabled;
 
-  Future<void> setRemindersEnabled(bool enabled);
+  /// The notifications this phone has set, as `position|id|time` (ADR-147).
+  ///
+  /// The phone's own alarms, so the phone is the only place that knows them:
+  /// comparing this with what the system still has pending is how it learns
+  /// which were shown.
+  List<String> get notificationsHeld;
+
+  Future<void> setNotificationsHeld(List<String> held);
+
+  /// What happened to them, waiting for the server to be told.
+  List<String> get notificationReports;
+
+  Future<void> setNotificationReports(List<String> reports);
 
   /// Whether the guided tour with this id has been shown here (ADR-128).
   ///
@@ -136,6 +139,8 @@ class _StoredAppPreferences implements AppPreferences {
   static const _themeKey = 'wordos.ui.themeMode';
   static const _onboardingKey = 'wordos.ui.onboardingSeen';
   static const _remindersKey = 'wordos.ui.remindersEnabled';
+  static const _heldKey = 'wordos.notifications.held';
+  static const _reportsKey = 'wordos.notifications.reports';
   static const _toursKey = 'wordos.ui.toursSeen';
   static const _visitKey = 'wordos.telemetry.visit';
 
@@ -189,11 +194,30 @@ class _StoredAppPreferences implements AppPreferences {
   bool get remindersEnabled => _prefs.getBool(_remindersKey) ?? true;
 
   @override
-  Future<void> setRemindersEnabled(bool enabled) async {
+  List<String> get notificationsHeld =>
+      _prefs.getStringList(_heldKey) ?? const [];
+
+  @override
+  Future<void> setNotificationsHeld(List<String> held) =>
+      _setList(_heldKey, held);
+
+  @override
+  List<String> get notificationReports =>
+      _prefs.getStringList(_reportsKey) ?? const [];
+
+  @override
+  Future<void> setNotificationReports(List<String> reports) =>
+      // A phone kept offline for months keeps the latest, not all of them.
+      _setList(_reportsKey,
+          reports.length > 60 ? reports.sublist(reports.length - 60) : reports);
+
+  Future<void> _setList(String key, List<String> value) async {
     try {
-      await _prefs.setBool(_remindersKey, enabled);
+      await (value.isEmpty
+          ? _prefs.remove(key)
+          : _prefs.setStringList(key, value));
     } catch (_) {
-      // Non-fatal: the choice still applies for this app run.
+      // Non-fatal: a report is lost, and with it one line of a chart.
     }
   }
 
@@ -270,11 +294,21 @@ class InMemoryAppPreferences implements AppPreferences {
   Future<void> setThemeMode(ThemeMode mode) async => themeMode = mode;
 
   @override
-  bool remindersEnabled;
+  final bool remindersEnabled;
 
   @override
-  Future<void> setRemindersEnabled(bool enabled) async =>
-      remindersEnabled = enabled;
+  List<String> notificationsHeld = const [];
+
+  @override
+  Future<void> setNotificationsHeld(List<String> held) async =>
+      notificationsHeld = held;
+
+  @override
+  List<String> notificationReports = const [];
+
+  @override
+  Future<void> setNotificationReports(List<String> reports) async =>
+      notificationReports = reports;
 
   bool _allToursSeen;
   final Set<String> _toursSeen = {};

@@ -100,6 +100,12 @@ public class WeeklyReview
     /// <summary>The daily mission it belongs to, when it was started from one.</summary>
     public Guid? DailyMissionId { get; private set; }
 
+    /// <summary>The notification that brought the learner to it (ADR-147), or null.</summary>
+    public Guid? NotificationId { get; private set; }
+
+    /// <summary>Credits the notification it began from. The first one keeps it.</summary>
+    public void CameFrom(Guid notificationId) => NotificationId ??= notificationId;
+
     public IReadOnlyList<WeeklyReviewItem> Items => _items;
 
     public static WeeklyReview Start(

@@ -239,11 +239,12 @@ B1 فما فوق التعليمات بالإنجليزية. الذكاء الا�
 والاهتمامات، وبداية تلميحات الإملاء، والتذكيرات اليومية، و**مراسلة الفريق** (ADR-053)،
 و**التواصل عبر واتساب** (ADR-055)، وإعادة الجولة، وتسجيل الخروج.
 
-### 4.9 التذكيرات اليومية (ADR-076، ADR-090)
-**إشعارات محلية فقط**: لا Firebase، ولا push، ولا device token. اثنان يومياً (8 صباحاً و8
-مساءً بتوقيت المتعلم) لأسبوع قادم. **الخادم يكتب محتواها مسبقاً** (`GET
-/api/notifications/daily`) لأن الجوال يطلقها بلا إنترنت. عشرون صياغة، كل منها مشروطة بحقيقة
-ستبقى صحيحة وقت الإطلاق. تُحدَّث مع كل فتح للتطبيق، وتُلغى عند الخروج.
+### 4.9 الإشعارات (ADR-147)
+**إشعارات محلية**: لا Firebase ولا push. الخادم يخطط أسبوعًا مقدمًا ويكتب النص بلغة المتعلم
+(`POST /api/notifications/sync`)، والهاتف يطلقها ويبلّغ بما وصل وما فُتح. إشعار واحد يوميًا
+افتراضيًا في الوقت الذي اختاره، ولا شيء في يوم بلا واجب أو بعد إكمال المهمة. كل إشعار يفتح
+مكانه (المهارة، المهمة، المراجعة، الفيلم)، ويُربط بما بدأ واكتمل بعده. النصوص والحدود من موقع
+الإدارة. الإصدارات قبل 1.5.0 تبقى على `GET /api/notifications/daily`.
 
 ---
 
@@ -396,7 +397,7 @@ LEARNING ──(اجتياز المهارات الخمس)──► MATURE ──
 | Sessions | `POST /api/sessions/{skill}/start`، `/{id}/answer`، `/{id}/writing`، `/{id}/speaking/turn`، `/{id}/warmup/answer`، `/{id}/level`، `/{id}/complete`، `/{id}/abandon`، `GET /api/sessions/{id}` |
 | Speech | `POST /api/speech/transcribe`، `POST /api/speech/synthesize` |
 | Weekly review | `POST /api/weekly-review/start`، `/practice/start`، `/{id}/answer`، `/{id}/complete` |
-| Others | `GET /api/notifications/daily`، `POST /api/feedback`، `POST /api/events` |
+| Others | `POST /api/notifications/sync`، `GET/PUT /api/notifications/preferences`، `POST /api/feedback`، `POST /api/events` |
 | لوحة المطوّر (Owner) | `/api/admin/overview`، `users`، `users/{id}`، `users/{id}/words`، `words/{id}`، `users/{id}/placement`، `users/{id}/advance-schedule` (تخطي يومين، ADR-037)، `admin/feedback` |
 | موقع الإدارة | `/api/admin/intel/*`: `overview`، `learning`، `skills/{skill}`، `behavior`، `friction/{key}`، `retention`، `users`، `users/attention`، `users/{id}`، `timeline`، `cohorts/compare`، `feedback`، `inquiries`، `decisions`، `changes`، `notifications`، `definitions`، `system`، `audit`، و`/api/admin/intel/ai/*` (محادثات WordOS AI) |
 | الصحة | `GET /health/live`، `GET /health/ready` |

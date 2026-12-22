@@ -85,7 +85,6 @@ public static class AdminProductEndpoints
 
         group.MapGet("/definitions", Definitions);
         group.MapGet("/users/{id:guid}/days/{date}", DayAsync);
-        group.MapGet("/notifications", NotificationsAsync);
 
         group.MapGet("/decisions", DecisionsAsync);
         group.MapGet("/decisions/{id:guid}", DecisionAsync);
@@ -136,18 +135,6 @@ public static class AdminProductEndpoints
         // A day of one person's answers is the same kind of reading as their 360.
         await AuditAsync(db, principal, http, configuration, clock, "user.viewed", id.ToString(), $"day {date}");
         return Results.Ok(IntelDay.For(data, user, day));
-    }
-
-    // ── Notifications (brief page 8) ─────────────────────────────────────────
-
-    private static async Task<IResult> NotificationsAsync(
-        HttpRequest request, ClaimsPrincipal principal, WordOsDbContext db, WordOsConfiguration config,
-        IOptions<AdminIntelOptions> options, TimeProvider clock, CancellationToken ct)
-    {
-        if (Deny(principal) is { } denied) return denied;
-        var data = await LoadAsync(db, config, options, clock, ct);
-        var scope = new IntelScope(data, FilterFrom(request));
-        return Results.Ok(IntelNotifications.For(scope, PrivacyFor(principal), PeriodOf(scope)));
     }
 
     // ── Decisions (brief §11–§12) ────────────────────────────────────────────

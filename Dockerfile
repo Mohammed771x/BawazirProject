@@ -44,10 +44,13 @@ RUN dotnet publish backend/src/WordOs.Api/WordOs.Api.csproj \
 # ── The image that actually runs ─────────────────────────────────────────────
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 
+# tzdata, because a learner's notifications are planned on their own clock
+# (ADR-147) and .NET reads the zones from the system.
+#
 # Python for the AI service. `--no-install-recommends` and the cleanup keep the
 # layer from carrying a compiler toolchain nobody runs.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 python3-pip python3-venv \
+    && apt-get install -y --no-install-recommends python3 python3-pip python3-venv tzdata \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

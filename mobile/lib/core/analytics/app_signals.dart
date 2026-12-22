@@ -9,16 +9,18 @@ import 'dart:async';
 abstract final class AppSignals {
   static final StreamController<ApiFailureSignal> _apiFailures =
       StreamController<ApiFailureSignal>.broadcast();
-  static final StreamController<void> _notificationTaps =
-      StreamController<void>.broadcast();
+  static final StreamController<String?> _notificationTaps =
+      StreamController<String?>.broadcast();
 
   static Stream<ApiFailureSignal> get apiFailures => _apiFailures.stream;
-  static Stream<void> get notificationTaps => _notificationTaps.stream;
+  /// The payload of each notification tapped; null for one that had none.
+  static Stream<String?> get notificationTaps => _notificationTaps.stream;
 
   static void apiFailed(String code, String path, int? status) =>
       _apiFailures.add(ApiFailureSignal(code, path, status));
 
-  static void notificationTapped() => _notificationTaps.add(null);
+  static void notificationTapped(String? payload) =>
+      _notificationTaps.add(payload);
 }
 
 class ApiFailureSignal {

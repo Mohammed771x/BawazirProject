@@ -187,17 +187,17 @@ public static class IntelMeasures
                 },
             },
 
-            new("notification_opens", "فتح التذكير", "notifications", "int", true,
-                "مرات فتح التطبيق من تذكير.",
+            new("notification_opens", "فتح الإشعار (كل الإصدارات)", "notifications", "int", true,
+                "مرات فتح التطبيق من إشعار أو تذكير، من أي إصدار.",
                 "عدد أحداث notification_opened داخل الفترة.",
                 "analytics_events", "حدث",
-                "التذكير يُطلق من الهاتف نفسه (ADR-076)، فالإرسال والوصول لا يُريان من الخادم.", Revised)
+                "لا يفرّق بين أنواع الإشعارات؛ الأدق منه notification_ctr، من الإصدار 1.5.0.", Revised)
             { Additive = true, Compute = s => Count(s, AnalyticsEventNames.NotificationOpened) },
 
-            new("notification_conversion", "تذكير → تمرين", "notifications", "pct", true,
-                "نسبة فتح التذكير التي تلاها بدء تمرين.",
+            new("notification_conversion", "فتح → تمرين خلال وقت قصير (كل الإصدارات)", "notifications", "pct", true,
+                "نسبة مرات الفتح التي تلاها بدء تمرين خلال وقت قصير.",
                 "من أحداث notification_opened داخل الفترة: النسبة التي بدأ بعدها المتعلم نفسه تمرينًا خلال NotificationConversionMinutes. ارتباط زمني، لا دليل سببية.",
-                "analytics_events, skill_sessions", "فتح تذكير", null, Revised)
+                "analytics_events, skill_sessions", "فتح تذكير", "التحويل من الإرسال، ونوع الإشعار، في notification_to_practice.", Revised)
             {
                 Compute = s =>
                 {
@@ -226,6 +226,7 @@ public static class IntelMeasures
         };
 
         list.AddRange(IntelMissions.Measures);
+        list.AddRange(IntelNotifications.Measures);
 
         foreach (var (n, label) in new[] { (1, "D1"), (7, "D7"), (30, "D30") })
         {

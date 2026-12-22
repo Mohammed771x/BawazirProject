@@ -3,11 +3,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using WordOs.Api.Admin;
 using WordOs.Api.Endpoints;
+using WordOs.Api.Notifications;
 using WordOs.Application.Abstractions;
 using WordOs.Application.Words;
 using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Missions;
+using WordOs.Domain.Notifications;
 using WordOs.Domain.Review;
 using WordOs.Domain.Sessions;
 using WordOs.Domain.Words;
@@ -42,6 +44,7 @@ public sealed class DailyMissionService(
     WordOsConfiguration config,
     DailyMissionSettingsStore store,
     FilmWorkshop workshop,
+    NotificationAttribution notifications,
     IOptions<AdminIntelOptions> intel,
     IOptions<WeeklyFilmOptions> film,
     TimeProvider clock,
@@ -203,7 +206,7 @@ public sealed class DailyMissionService(
     /// The rest day exists for the film. With the film off there is nothing to
     /// put in the duties' place, so they are not taken away.
     /// </summary>
-    private static bool IsRestDay(DailyMissionSettings settings, DateOnly day) =>
+    internal static bool IsRestDay(DailyMissionSettings settings, DateOnly day) =>
         settings.RestDayEnabled && settings.FilmEnabled && day.DayOfWeek == settings.RestDay;
 
     private Task<DailyMission?> TodaysAsync(Guid userId, CancellationToken ct)
@@ -454,6 +457,9 @@ public sealed class DailyMissionService(
                     eventId: AnalyticsEventId.From(AnalyticsEventNames.WeeklyFilmViewed, weekFilm.Id));
                 await PresentAsync(mission, weekFilm.UsedWordIds, ReinforcementSource.WeeklyFilm, null, settings, now, ct);
             }
+            // Watching it is the activity a film's notification asks for (ADR-147).
+            if (weekFilm.WatchedAt is null)
+                await notifications.StartedAsync(userId, weekFilm.Id, NotificationActivity.Film, null, weekFilm.OpenedAt!.Value, ct);
 
             if (watched && weekFilm.Watch(now))
             {
@@ -463,6 +469,7 @@ public sealed class DailyMissionService(
                     eventId: AnalyticsEventId.From(AnalyticsEventNames.WeeklyFilmCompleted, weekFilm.Id));
                 Complete(mission, mission.Add(MissionItemType.Film, null, now), now);
                 await SettleAsync(mission, now, ct);
+                await notifications.CompletedAsync(weekFilm.Id, ct);
             }
 
             await db.SaveChangesAsync(ct);
@@ -480,7 +487,10 @@ public sealed class DailyMissionService(
             return Problems.Conflict("FILM_NOT_WATCHED", "Watch the film first; the questions are about it.");
 
         if (await OpenReviewAsync(mission, ReviewPurpose.Film, ct) is { } unfinished)
+        {
+            await PickedUpAsync(unfinished, ct);
             return Results.Ok(WeeklyReviewEndpoints.ToStartResponse(unfinished));
+        }
 
         var ids = mission.Items.Where(i => i.ItemType == MissionItemType.FilmWord).Select(i => i.WordId!.Value).ToList();
         var words = await db.Words.Where(w => ids.Contains(w.Id)).OrderBy(w => w.AddedAt).ToListAsync(ct);
@@ -524,7 +534,10 @@ public sealed class DailyMissionService(
             if (mode == ReinforcementMode.MultipleChoice)
             {
                 if (await OpenReviewAsync(mission, ReviewPurpose.Reinforcement, ct) is { } unfinished)
+                {
+                    await PickedUpAsync(unfinished, ct);
                     return Results.Ok(ReinforcementResponse(mode, WeeklyReviewEndpoints.ToStartResponse(unfinished), null));
+                }
 
                 Choose(mission, mode);
                 var random = Random.Shared;
@@ -552,6 +565,7 @@ public sealed class DailyMissionService(
         {
             var mission = await db.DailyMissions.Include(m => m.Items).FirstAsync(m => m.Id == missionId, ct);
             Choose(mission, mode);
+            await notifications.StartedAsync(lesson.Session!, ct);
 
             // Shown, because the text in the learner's hands contains it —
             // read here, never taken from what the model says it used (R2).
@@ -606,6 +620,13 @@ public sealed class DailyMissionService(
         db.WeeklyReviews.Include(r => r.Items)
             .FirstOrDefaultAsync(r => r.DailyMissionId == mission.Id && r.Purpose == purpose && !r.IsComplete, ct);
 
+    /// <summary>A round left open and come back to may have been a notification's doing.</summary>
+    private async Task PickedUpAsync(WeeklyReview review, CancellationToken ct)
+    {
+        await notifications.StartedAsync(review, ct);
+        await db.SaveChangesAsync(ct);
+    }
+
     private async Task<IResult> BeginReviewAsync(
         DailyMission mission, ReviewPurpose purpose, IReadOnlyList<WeeklyReviewItem> questions, int words,
         string startedEvent, CancellationToken ct, Func<object, object>? wrap = null)
@@ -617,6 +638,7 @@ public sealed class DailyMissionService(
             mission.UserId, purpose, mission.Id, StartOf(mission.WeeklyCycleStart ?? mission.MissionDate, Offset), now);
         foreach (var q in questions) review.AddItem(q);
         db.WeeklyReviews.Add(review);
+        await notifications.StartedAsync(review, ct);
         db.SupplementalReviewSessions.Add(
             SupplementalReviewSession.Start(mission.UserId, mission.Id, review.Id, words, now));
 

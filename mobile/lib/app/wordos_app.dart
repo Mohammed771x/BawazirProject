@@ -3,25 +3,27 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/analytics/analytics_tracker.dart';
 import '../core/analytics/app_signals.dart';
+import '../core/api/server_revision.dart';
 import '../core/models/models.dart';
 import '../core/l10n/app_strings.dart';
-import '../core/notifications/reminder_providers.dart';
+import '../core/notifications/notification_controller.dart';
 import '../core/storage/app_preferences.dart';
 import '../core/storage/preferences_providers.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/session_controller.dart';
 import 'router.dart';
 
-/// The app, and the one place daily reminders are kept up to date (ADR-076).
+/// The app, and the one place notifications are kept up to date (ADR-147).
 ///
-/// Stateful only for that. The reminders the phone holds are a snapshot of what
-/// the server believed when they were scheduled, and they go stale the moment
-/// the learner practises anything — so they are rewritten whenever there is a
-/// reason to think they might be wrong: at sign-in, and every time the app
-/// comes back to the foreground.
+/// What the phone holds is a snapshot of what the server believed when it was
+/// given, and it goes stale the moment the learner practises anything. So it
+/// is rewritten at sign-in, whenever the app comes back to the foreground, and
+/// after anything that changed the learner's day: a finished mission has to
+/// take tonight's reminder about it with it.
 ///
 /// Here rather than on the hub because it must also happen when the app is
 /// opened *to* somewhere else, and must not happen twice because two screens
@@ -50,9 +52,16 @@ class _WordOsAppState extends ConsumerState<WordOsApp>
       ref.read(analyticsTrackerProvider).track(ClientEvents.apiError,
           result: 'error', props: {'code': f.code, 'path': f.path, 'status': f.status});
     }));
-    _signals.add(AppSignals.notificationTaps.listen((_) {
+    _signals.add(AppSignals.notificationTaps.listen((payload) {
       if (!ref.read(sessionProvider).isSignedIn) return;
-      ref.read(analyticsTrackerProvider).track(ClientEvents.notificationOpened);
+      final tap = NotificationTap.decode(payload);
+      if (tap == null) {
+        // Set by a build before 1.5.0 and still pending when it was updated.
+        ref.read(analyticsTrackerProvider).track(ClientEvents.notificationOpened);
+        return;
+      }
+      unawaited(ref.read(notificationControllerProvider).opened(tap));
+      _follow(tap.link);
     }));
 
     // After the first frame: this runs during `build` otherwise, and a provider
@@ -74,8 +83,36 @@ class _WordOsAppState extends ConsumerState<WordOsApp>
     for (final s in _signals) {
       s.cancel();
     }
+    _router?.routerDelegate.removeListener(_onNavigated);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  /// Opens what a notification was about: the skill, the review, the mission or
+  /// the film, with the hub behind it so that back leads somewhere.
+  void _follow(String link) {
+    // After the frame: a tap that started the app arrives while the router is
+    // still leaving the launch screen, and would be redirected over.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final router = ref.read(routerProvider);
+      final to = Routes.fromNotification(link);
+      router.go(Routes.hub);
+      if (to != Routes.hub) unawaited(router.push(to));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Something changed on the server since the notifications were last asked
+  /// for, so one of them may be about what the learner has just done.
+  bool _stale = false;
+  GoRouter? _router;
+
+  /// Asked when a screen is left and not on every answer inside a lesson.
+  void _onNavigated() {
+    final matches = _router?.routerDelegate.currentConfiguration;
+    if (!_stale || matches == null || matches.isEmpty) return;
+    if (!Routes.isExercise(matches.last.matchedLocation)) _refreshNotifications();
   }
 
   /// Whether the app has left the screen since it was last on it.
@@ -96,6 +133,8 @@ class _WordOsAppState extends ConsumerState<WordOsApp>
     if (state == AppLifecycleState.paused) {
       _away = true;
       ref.read(analyticsTrackerProvider).appBackgrounded();
+      // The last chance to take back a reminder about something just done.
+      if (_stale) _refreshNotifications();
     }
     if (state == AppLifecycleState.resumed && _away) {
       _away = false;
@@ -104,7 +143,7 @@ class _WordOsAppState extends ConsumerState<WordOsApp>
   }
 
   void _arrived() {
-    _refreshReminders();
+    _refreshNotifications();
     _trackForeground();
   }
 
@@ -115,43 +154,47 @@ class _WordOsAppState extends ConsumerState<WordOsApp>
     ref.read(analyticsTrackerProvider).appOpened();
   }
 
-  /// Rewrites the pending reminders, if there is anybody to remind.
+  /// Rewrites what is pending, if there is anybody to notify.
   ///
   /// Signed out there is nothing to say and nobody to say it to — and asking
-  /// the server for a learner's reminders without a learner would be a 401 on
-  /// every cold start.
-  void _refreshReminders() {
+  /// the server without a learner would be a 401 on every cold start.
+  void _refreshNotifications() {
     if (!mounted || !ref.read(sessionProvider).isSignedIn) return;
+    _stale = false;
     // Deliberately not awaited. Nothing on screen depends on it, and the
     // controller swallows its own failures.
-    unawaited(ref.read(reminderControllerProvider).refresh());
+    unawaited(ref.read(notificationControllerProvider).refresh());
   }
 
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    if (!identical(router, _router)) {
+      _router?.routerDelegate.removeListener(_onNavigated);
+      _router = router..routerDelegate.addListener(_onNavigated);
+    }
 
-    // Signing in is the other moment the reminders are certainly wrong: the
-    // previous account's are still pending, or there were none at all.
+    ref.listen(serverRevisionProvider, (_, _) => _stale = true);
+
+    // Signing in is the other moment what is pending is certainly wrong: it is
+    // the previous account's, or there is nothing.
     ref.listen(sessionProvider, (previous, next) {
       if (previous?.isSignedIn != true && next.isSignedIn) {
-        _refreshReminders();
+        _refreshNotifications();
         // The session is restored after the first frame, so on a cold start
         // this — not the frame — is when there is a learner to have arrived.
         _trackForeground();
       }
       if (previous?.isSignedIn == true && !next.isSignedIn) {
         ref.read(analyticsTrackerProvider).signedOut();
-        unawaited(ref.read(notificationSchedulerProvider).cancelAll());
+        unawaited(ref.read(notificationControllerProvider).forget());
       }
     });
 
-    // Switching the interface language has to rewrite them too. The sentences
-    // were composed when they were scheduled, so a learner who switches to
-    // English would otherwise keep being reminded in Arabic for a week — long
-    // enough to look like the setting did not take.
+    // Switching the interface language has to rewrite them too: the server
+    // wrote them in the language the app was set to when it asked.
     ref.listen(localeProvider, (previous, next) {
-      if (previous != next) _refreshReminders();
+      if (previous != next) _refreshNotifications();
     });
 
     return MaterialApp.router(

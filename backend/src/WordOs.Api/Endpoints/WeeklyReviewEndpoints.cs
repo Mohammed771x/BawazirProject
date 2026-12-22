@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using WordOs.Api.Admin;
 using WordOs.Api.Missions;
+using WordOs.Api.Notifications;
 using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Review;
@@ -56,6 +57,7 @@ public static class WeeklyReviewEndpoints
         WordOsDbContext db,
         WordOsConfiguration config,
         IOptions<AdminIntelOptions> intel,
+        NotificationAttribution notifications,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -124,6 +126,7 @@ public static class WeeklyReviewEndpoints
             review.AddItem(MeaningQuestion(word, meanings, random));
 
         db.WeeklyReviews.Add(review);
+        await notifications.StartedAsync(review, ct);
         await db.SaveChangesAsync(ct);
 
         // What is left behind the cap, so the client can say "there is another
@@ -148,6 +151,7 @@ public static class WeeklyReviewEndpoints
         ClaimsPrincipal principal,
         WordOsDbContext db,
         IOptions<AdminIntelOptions> intel,
+        NotificationAttribution notifications,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -179,6 +183,7 @@ public static class WeeklyReviewEndpoints
             practice.AddItem(MeaningQuestion(word, meanings, random));
 
         db.WeeklyReviews.Add(practice);
+        await notifications.StartedAsync(practice, ct);
         await db.SaveChangesAsync(ct);
 
         return Results.Ok(ToStartResponse(practice));
@@ -341,6 +346,7 @@ public static class WeeklyReviewEndpoints
         WordOsDbContext db,
         IOptions<AdminIntelOptions> intel,
         DailyMissionService missions,
+        NotificationAttribution notifications,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -367,6 +373,7 @@ public static class WeeklyReviewEndpoints
             var now = clock.GetUtcNow();
             review.Complete(now);
             if (review.DailyMissionId is not null) await missions.RecordReviewCompletedAsync(review, ct);
+            await notifications.CompletedAsync(review.Id, ct);
             await ServerEvents.LearningEndedAsync(db, userId.Value, review.Id, null, KindOf(review),
                 review.IsPractice, "completed", review.StartedAt, now,
                 TimeSpan.FromMinutes(intel.Value.SessionTimeoutMinutes), ct);

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using WordOs.Api.Admin;
 using WordOs.Api.Missions;
+using WordOs.Api.Notifications;
 using WordOs.Api.Endpoints;
 using WordOs.Application.Abstractions;
 using WordOs.Domain.Common;
@@ -252,6 +253,10 @@ builder.Services.Configure<WeeklyFilmOptions>(
 builder.Services.AddScoped<DailyMissionSettingsStore>();
 builder.Services.AddScoped<DailyMissionService>();
 builder.Services.AddScoped<FilmProducer>();
+// ── Notifications (ADR-147) ──────────────────────────────────────────────────
+builder.Services.AddScoped<NotificationSettingsStore>();
+builder.Services.AddScoped<NotificationAttribution>();
+builder.Services.AddScoped<NotificationService>();
 builder.Services.AddSingleton<FilmWorkshop>();
 // Its own timeout: the screenplay may wait out one provider before another.
 builder.Services.AddHttpClient<IFilmScriptWriter, HttpFilmScriptWriter>((provider, client) =>
@@ -648,6 +653,7 @@ app.MapAdminIntelEndpoints();
 app.MapAdminProductEndpoints();
 app.MapAdminAgentEndpoints();
 app.MapAdminMissionEndpoints();
+app.MapAdminNotificationEndpoints();
 app.MapSpeechEndpoints();
 app.MapDailyMissionEndpoints();
 

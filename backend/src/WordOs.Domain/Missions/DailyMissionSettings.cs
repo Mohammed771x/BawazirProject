@@ -23,7 +23,7 @@ public sealed record PriorityWeights
 /// None of them is read by the pipeline, so changing one can never move a
 /// word, a gap or a level.
 /// </remarks>
-public sealed record DailyMissionSettings
+public sealed record DailyMissionSettings : Common.IOwnerSettings
 {
     public const string SectionName = "DailyMission";
 

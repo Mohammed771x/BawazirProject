@@ -219,6 +219,11 @@ public static class AnalyticsEventNames
     public const string HintUsed = "hint_used";
     public const string FeedbackViewed = "feedback_viewed";
     public const string ExerciseExited = "exercise_exited";
+    /// <remarks>
+    /// Builds from 1.5.0 on report the tap with the notification's id, and the
+    /// server writes this event for them (ADR-147). An older build sends it
+    /// itself, with nothing to say which reminder it was.
+    /// </remarks>
     public const string NotificationOpened = "notification_opened";
     public const string ApiError = "api_error";
     public const string EmptyStateShown = "empty_state_shown";
@@ -266,6 +271,13 @@ public static class AnalyticsEventNames
     /// </summary>
     public const string RemindersPlanned = "reminders_planned";
 
+    /// <summary>
+    /// Notifications switched off, in the app or in the phone's settings
+    /// (<c>where</c>), and the last one that had been received (ADR-147).
+    /// </summary>
+    public const string NotificationsTurnedOff = "notifications_turned_off";
+    public const string NotificationsTurnedOn = "notifications_turned_on";
+
     // ── Written by the server: the Daily Mission (ADR-145, ADR-146) ─────────
     //
     // Apart from the learning events on purpose. None of these is an official
@@ -310,6 +322,7 @@ public static class AnalyticsEventNames
         ReviewCompleted, WordActivated,
         WritingEvaluated, SpeakingTurn, SpeakingWordEvaluated,
         ReviewAnswered, AiCall, SessionAbandoned, RemindersPlanned,
+        NotificationsTurnedOff, NotificationsTurnedOn,
         DailyMissionGenerated, DailyMissionStarted, DailyMissionItemCompleted,
         DailyMissionCompleted, DailyMissionAbandoned,
         SupplementalReviewStarted, SupplementalReviewItemAnswered,

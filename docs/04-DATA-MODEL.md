@@ -228,6 +228,20 @@ question about a film's story (ADR-145, ADR-146).
 
 `skill_sessions.DailyMissionId` marks a practice passage made for a mission.
 
+### Notifications (ADR-147)
+
+| Table | One row per | Holds |
+|---|---|---|
+| `user_notification_preferences` | learner | on/off, preferred time, timezone, quiet hours, a switch per kind, and the phone's own permission as last reported |
+| `notification_campaigns` | way of saying one situation in one language | name, type, situation, title and body templates, deep link, active |
+| `notification_logs` | notification given to a phone | text as sent, type, word, skill, mission, `DutyKey`, status, and when it was scheduled, sent, delivered and opened |
+| `notification_events` | thing that happened to one | `Scheduled`, `Sent`, `Delivered`, `Opened`, `Failed`, `Cancelled`, `PracticeStarted`, `PracticeCompleted`; `SubjectId` is the session, review or film |
+
+`ix_notification_logs_one_per_duty` allows one live row per learner and `DutyKey`. Rows
+taken back are deleted after a day. `skill_sessions.NotificationId` and
+`weekly_reviews.NotificationId` say which notification led there;
+`skill_sessions.ResumedAt` is when an unfinished exercise was last picked up again.
+
 ### `level_changes`
 `id`, `user_id`, `skill`, `previous_level`, `new_level`, `change_type`, `reason`,
 `sessions_considered`, `accuracy`, `created_at`.

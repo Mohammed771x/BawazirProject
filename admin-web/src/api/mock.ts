@@ -2,7 +2,7 @@ import type { AdminApi, FunnelQuery } from './client'
 import type {
   AiConversation, AiMessage, AttentionGroups, Behavior, ChangeDetail, ChangeInput, DayDetail, ChangeRow, CohortSide, DecisionDetail, DecisionInput,
   DecisionRow, Definitions, Evaluation, FeedbackItem, FeedbackPage, Filters, FrictionDetail, FunnelReport, FunnelResult, StopReason,
-  FrictionItem, InquirySummary, Investigation, Kpi, Learning, MeasureDef, Meta, MissionSettings, MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session,
+  FrictionItem, InquirySummary, Investigation, Kpi, Learning, MeasureDef, Meta, MissionSettings, MissionSettingsView, MissionsPage, CampaignInput, NotificationCampaign, NotificationCampaigns, NotificationFigures, NotificationSettings, NotificationSettingsView, NotificationsPage, Overview, Retention, Session,
   Skill, SkillDetail, SkillSummary, TimelineEvent, User360, UserRow,
 } from './types'
 
@@ -13,6 +13,11 @@ import type {
  * tomorrow. Shapes are the real contract's; the numbers are invented and the
  * page says so in its banner. Never imported by anything except `api/index.ts`.
  */
+
+const NOTIFICATION_SETTINGS: NotificationSettings = {
+  enabled: true, morningHour: 8, afternoonHour: 14, eveningHour: 20, defaultPreferredTime: 'EVENING', quietFromHour: 22, quietUntilHour: 7,
+  horizonDays: 7, maxPerDay: 1, maxPerWeek: 7, reviewEveryDays: 3, progressEveryDays: 3, attributionHours: 24,
+}
 
 const MISSION_SETTINGS: MissionSettings = {
   enabled: true, restDayEnabled: true, restDay: 'FRIDAY', weekStartsOn: 'SATURDAY', capDutiesAtDailyTarget: true,
@@ -140,6 +145,17 @@ const FEEDBACK: FeedbackItem[] = [
 
 const HISTORY: InquirySummary[] = [
   { id: 'q-1', section: 'speaking', question: 'لماذا Speaking لديه Abandonment مرتفع؟', summary: 'أغلب الانسحاب يحدث بعد أول رد خاطئ في المحادثة، ويتركز في B1+.', interpretedBy: 'ai', createdAt: iso(3), author: 'Owner' },
+]
+
+const campaign = (id: string, campaignName: string, situation: string, type: NotificationCampaign['type'], language: 'ar' | 'en', titleTemplate: string, bodyTemplate: string): NotificationCampaign => ({
+  id, campaignName, situation, type, language, titleTemplate, bodyTemplate, deepLink: '/mission', isActive: true, createdAt: iso(3),
+  previewTitle: titleTemplate.replace('{skill}', 'الاستماع'), previewBody: bodyTemplate.replace('{words}', '3 كلمات'),
+})
+const MOCK_CAMPAIGNS: NotificationCampaign[] = [
+  campaign('c1', 'skill_ready', 'SKILL_READY', 'SKILL_READY', 'ar', 'مهارة {skill} جاهزة!', 'لديك {words} بانتظارك. لنتدرّب!'),
+  campaign('c2', 'skill_ready', 'SKILL_READY', 'SKILL_READY', 'en', 'Your {skill} skill is ready!', "You have {words} waiting for you. Let's practise!"),
+  campaign('c3', 'mission_waiting', 'MISSION_WAITING', 'DAILY_MISSION', 'ar', 'مهمتك اليومية بانتظارك!', 'أكمل أنشطة اليوم وواصل التقدم نحو المفردات النشطة.'),
+  campaign('c4', 'weekly_film', 'WEEKLY_FILM', 'WEEKLY_FILM', 'ar', 'قصتك الأسبوعية بانتظارك!', 'شاهد كلماتك تنبض بالحياة في قصة صُنعت لك.'),
 ]
 
 export class MockAdminApi implements AdminApi {
@@ -526,25 +542,73 @@ export class MockAdminApi implements AdminApi {
     return wait(this.missionSettingsView)
   }
 
-  notifications(): Promise<NotificationsPage> {
-    const r = rng(9)
+  notifications(f: Filters, windowHours = 24): Promise<NotificationsPage> {
+    const figures = (sent: number, ctr: number, start: number, done: number): NotificationFigures => {
+      const opened = Math.round(sent * ctr), started = Math.round(opened * start), completed = Math.round(started * done)
+      return {
+        sent, delivered: Math.round(sent * 0.7), opened, failed: Math.round(sent * 0.03), started, intended: Math.round(started * 0.8), completed,
+        learners: Math.round(sent / 5), learnersStarted: Math.round(started / 2.5), learnersCompleted: Math.round(completed / 2.5),
+        learnersStartedAfter: Math.round(sent / 8), learnersCompletedAfter: Math.round(sent / 11),
+        ctr: sent ? opened / sent : null, toPractice: sent ? started / sent : null, toCompletion: sent ? completed / sent : null,
+      }
+    }
+    const kpi = (key: string, label: string, value: number, previous: number, format: Kpi['format']): Kpi => ({ key, label, value, previous, format, hint: null })
+    const byType: NotificationsPage['byType'] = [
+      { type: 'SKILL_READY', label: 'مهارة جاهزة', figures: figures(210, 0.34, 0.72, 0.8) },
+      { type: 'DAILY_MISSION', label: 'المهمة اليومية', figures: figures(260, 0.21, 0.55, 0.74) },
+      { type: 'VOCABULARY_REVIEW', label: 'مراجعة المفردات', figures: figures(74, 0.28, 0.6, 0.85) },
+      { type: 'WEEKLY_FILM', label: 'فيلم الأسبوع', figures: figures(38, 0.47, 0.8, 0.77) },
+      { type: 'PROGRESS', label: 'تقدم', figures: figures(52, 0.19, 0.4, 0.7) },
+    ]
     return wait({
-      period: { from: iso(30), to: iso(0), prevFrom: iso(60), prevTo: iso(30), days: 30, learners: 120 },
+      period: period(f), windowHours,
       kpis: [
-        { key: 'planned', label: 'تذكيرات مخططة', value: 1840, previous: 1710, format: 'int' as const, hint: 'ليست «مُرسلة»' },
-        { key: 'targeted_users', label: 'مستخدمون مستهدفون', value: 96, previous: 91, format: 'int' as const },
-        { key: 'opened', label: 'فتح التذكير', value: 212, previous: 180, format: 'int' as const },
-        { key: 'open_users', label: 'مستخدمون فتحوا', value: 61, previous: 55, format: 'int' as const },
-        { key: 'conversion', label: 'تذكير → تمرين', value: 0.44, previous: 0.39, format: 'pct' as const },
-        { key: 'completion', label: 'تذكير → تمرين مكتمل', value: 0.31, previous: 0.3, format: 'pct' as const },
+        kpi('notification_learners_practised', 'متعلمون تدربوا بعد إشعار', 46, 39, 'int'), kpi('notification_learners_completed', 'متعلمون أكملوا بعد إشعار', 36, 31, 'int'),
+        kpi('notifications_sent', 'إشعارات أُرسلت', 634, 590, 'int'), kpi('notifications_delivered', 'إشعارات تأكد وصولها', 444, 401, 'int'),
+        kpi('notification_ctr', 'نسبة فتح الإشعار (CTR)', 0.27, 0.24, 'pct'), kpi('notification_to_practice', 'إشعار → بدء تمرين', 0.17, 0.14, 'pct'),
+        kpi('notification_to_completion', 'إشعار → إكمال تمرين', 0.13, 0.11, 'pct'), kpi('notification_optout_rate', 'إيقاف الإشعارات', 0.04, 0.05, 'pct'),
       ],
-      journey: [{ key: 'planned', label: 'مخطط', count: 1840 }, { key: 'opened', label: 'فُتح', count: 212 }, { key: 'started', label: 'بدأ تمرينًا', count: 93 }, { key: 'completed', label: 'أكمل التمرين', count: 66 }],
-      byKind: [{ kind: 'WORDS_DUE', planned: 900, opened: 120, converted: 61 }, { kind: 'STREAK', planned: 500, opened: 50, converted: 18 }, { kind: 'REVIEW_READY', planned: 440, opened: 42, converted: 14 }],
-      byHour: Array.from({ length: 24 }, (_, h) => (h === 8 || h === 20 ? 40 : Math.floor(r() * 8))),
-      trend: Array.from({ length: 30 }, (_, i) => { const o = Math.floor(r() * 12); return { date: iso(29 - i).slice(0, 10), opened: o, converted: Math.floor(o * 0.45) } }),
-      users: USERS.slice(0, 4).map((u) => ({ ...u, evidence: 'فتح التذكير 3 مرات دون أن يبدأ تمرينًا' })),
-      notes: ['بيانات تجريبية.', 'التذكيرات يطلقها الهاتف نفسه (ADR-076): لا معدل وصول.'],
+      totals: figures(634, 0.27, 0.63, 0.78), byType,
+      byCampaign: MOCK_CAMPAIGNS.filter((c) => c.language === 'ar').map((c, i) => ({
+        id: c.id, name: c.campaignName, language: c.language, type: c.type, title: c.titleTemplate, isActive: c.isActive, figures: figures(130 - i * 20, 0.3 - i * 0.03, 0.6, 0.8) })),
+      byHour: [{ hour: 8, figures: figures(140, 0.31, 0.6, 0.8) }, { hour: 14, figures: figures(94, 0.2, 0.5, 0.7) }, { hour: 20, figures: figures(400, 0.28, 0.66, 0.8) }],
+      trend: Array.from({ length: 30 }, (_, i) => ({ date: iso(29 - i).slice(0, 10), sent: 18 + (i * 7) % 8, opened: 5 + (i * 5) % 4, started: 3 + (i * 3) % 3, completed: 2 + i % 3 })),
+      optOut: { turnedOff: 4, of: 98, rate: 0.041, offNow: 9, blockedNow: 6, learners: 112, lastType: [{ type: 'DAILY_MISSION', label: 'المهمة اليومية', count: 3 }, { type: 'PROGRESS', label: 'تقدم', count: 1 }] },
+      preferredTimes: [{ time: 'MORNING', learners: 24 }, { time: 'AFTERNOON', learners: 15 }, { time: 'EVENING', learners: 73 }],
+      users: USERS.slice(0, 4).map((u) => ({ ...u, evidence: 'فتح 3 من الإشعارات دون أن يبدأ نشاطًا بعد أيٍّ منها' })),
+      legacy: {
+        kpis: [kpi('planned', 'تذكيرات مخططة', 340, 610, 'int'), kpi('opened', 'فتح التذكير', 41, 70, 'int'), kpi('conversion', 'تذكير → تمرين', 0.44, 0.39, 'pct')],
+        journey: [{ key: 'planned', label: 'مخطط', count: 340 }, { key: 'opened', label: 'فُتح', count: 41 }, { key: 'started', label: 'بدأ تمرينًا', count: 18 }, { key: 'completed', label: 'أكمل التمرين', count: 13 }],
+        notes: ['بيانات تجريبية.'],
+      },
     })
+  }
+
+  private notificationView: NotificationSettingsView = { settings: NOTIFICATION_SETTINGS, defaults: NOTIFICATION_SETTINGS, updatedAt: null, canEdit: true }
+  notificationSettings(): Promise<NotificationSettingsView> { return wait(this.notificationView) }
+  saveNotificationSettings(settings: NotificationSettings): Promise<NotificationSettingsView> {
+    this.notificationView = { ...this.notificationView, settings, updatedAt: new Date().toISOString() }
+    return wait(this.notificationView)
+  }
+  notificationCampaigns(): Promise<NotificationCampaigns> {
+    return wait({
+      canEdit: true, maxTitle: 80, maxBody: 180, campaigns: MOCK_CAMPAIGNS,
+      situations: [
+        { situation: 'SKILL_READY', type: 'SKILL_READY', typeLabel: 'مهارة جاهزة', deepLink: '/session/{skill}', variables: ['skill', 'words', 'count'] },
+        { situation: 'MISSION_WAITING', type: 'DAILY_MISSION', typeLabel: 'المهمة اليومية', deepLink: '/mission', variables: [] },
+        { situation: 'WEEKLY_FILM', type: 'WEEKLY_FILM', typeLabel: 'فيلم الأسبوع', deepLink: '/weekly-film', variables: [] },
+      ],
+    })
+  }
+  editNotificationCampaign(id: string, c: { titleTemplate: string; bodyTemplate: string; isActive: boolean }): Promise<NotificationCampaign> {
+    const row = MOCK_CAMPAIGNS.find((x) => x.id === id)!
+    Object.assign(row, c, { previewTitle: c.titleTemplate, previewBody: c.bodyTemplate })
+    return wait({ ...row })
+  }
+  addNotificationCampaign(c: CampaignInput): Promise<NotificationCampaign> {
+    const row = campaign(`c-${Date.now()}`, c.campaignName, c.situation, 'SKILL_READY', c.language, c.titleTemplate, c.bodyTemplate)
+    MOCK_CAMPAIGNS.push(row)
+    return wait(row)
   }
   decisions(): Promise<{ items: DecisionRow[]; counts: { proposed: number; active: number; due: number; closed: number } }> {
     return wait({ items: DECISIONS.map((d) => d.row), counts: { proposed: 1, active: 1, due: 1, closed: 1 } })

@@ -72,6 +72,23 @@ class Routes {
       '${missionSession(skill)}&reinforce=1';
   static String freeSession(SkillType skill) =>
       '${missionSession(skill)}&practice=1';
+
+  /// The places a notification may open (ADR-147). The link comes from the
+  /// server, which is updated more often than this app is: one this build has
+  /// no screen for opens the hub instead of an error page.
+  static String fromNotification(String link) {
+    final path = Uri.tryParse(link)?.path ?? '';
+    final known = const {mission, weeklyReview, weeklyFilm, addWord}
+            .contains(path) ||
+        SkillType.values.any((s) => path == session(s));
+    return known ? link : hub;
+  }
+
+  /// Screens a learner is in the middle of something on.
+  static bool isExercise(String location) =>
+      location.startsWith('/session/') ||
+      location.startsWith(weeklyReview) ||
+      location.startsWith(weeklyFilm);
 }
 
 final _rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');

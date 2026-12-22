@@ -232,9 +232,35 @@ class MockWordOsApi implements WordOsApi {
   Future<void> deleteWord(String wordId) =>
       _write(() => engine.deleteWord(_user, wordId));
 
+  /// What the phone said about its notifications, for tests to read.
+  final List<NotificationReport> notificationReports = [];
+  int notificationSyncs = 0;
+
   @override
-  Future<List<DailyReminder>> dailyReminders() =>
-      _delay(() => engine.dailyReminders(_user));
+  Future<List<PlannedNotification>> syncNotifications({
+    String? timeZone,
+    required bool allowed,
+    required bool enabled,
+    required List<NotificationReport> reports,
+  }) =>
+      _delay(() {
+        final user = _user;
+        notificationSyncs++;
+        notificationReports.addAll(reports);
+        user.notifications ??= NotificationPreferences(enabled: enabled);
+        return allowed
+            ? engine.plannedNotifications(user)
+            : const <PlannedNotification>[];
+      });
+
+  @override
+  Future<NotificationPreferences> notificationPreferences() => _delay(
+      () => _user.notifications ??= const NotificationPreferences());
+
+  @override
+  Future<NotificationPreferences> saveNotificationPreferences(
+          NotificationPreferences preferences) =>
+      _delay(() => engine.saveNotifications(_user, preferences));
 
   @override
   Future<WordPage> words({

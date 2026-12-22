@@ -9,8 +9,9 @@ export 'enums.dart';
 export 'film.dart';
 export 'hub.dart';
 export 'mission.dart';
+export 'notification.dart';
 export 'placement.dart';
-export 'reminder.dart';
+
 export 'review.dart';
 export 'session.dart';
 export 'speech.dart';

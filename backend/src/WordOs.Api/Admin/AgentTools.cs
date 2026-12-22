@@ -58,7 +58,7 @@ public static class AgentTools
         new("users", "The learners behind a result: how many and why, by a criterion. The names go to the admin's screen, not to you.", "criterion: a segment key, attention:<reason>, failed:<skill> (failed that skill in the period), abandoned:<skill>; limit (≤ 25); " + Filters),
         new("funnel", "Where learners and words are lost on the way to Active Vocabulary: the student funnel (registered → first word → first practice → first skill → second skill → first Active word) and the word funnel (added → … → Active), each with conversion, drop-off, time to reach, reasons, and the step that loses the most; words lost because the learner stopped vs because the word is stuck; learning retention by registration week. Use this for any question about activation, drop-off or where people stop.", "window (int, optional): measure only the first N days after registration / after a word was added; skill (optional): the path through one skill; " + Filters),
         new("retention", "Retention D1/D7/D30 (return to the app) and recall (weekly-review first-pass, words remembered) — two different things.", Filters),
-        new("notifications", "Reminder journey: planned → opened → lesson started within the window → completed, by kind and hour. Delivery is not knowable.", Filters),
+        new("notifications", "Notifications: sent, delivered (confirmed by the phone), opened, practice started and completed through them, by type and by hour, learners reached, and opt-out. legacy = reminders of app versions before 1.5.0.", Filters),
         new("behavior", "UX friction signals: translation use, replays, hints, quick exits, idle answers, errors — each with baseline and affected learners.", Filters),
         new("content_versions", "A skill's results split by the prompt version and model that wrote its content — to compare content before and after a change.", "skill (required); " + Filters),
         new("technical", "AI call count, error rate, latency p50/p95, AI fallback rate, phone-reported API errors.", Filters),
@@ -512,11 +512,15 @@ public static class AgentTools
     private static AgentToolResult Notifications(IntelDataset data, Args a, Privacy privacy)
     {
         var s = new IntelScope(data, a.Filter());
-        var node = JsonSerializer.SerializeToNode(IntelNotifications.For(s, privacy, Period(s)), Web)!.AsObject();
-        var users = node["users"]?.AsArray().Count ?? 0;
-        node.Remove("users");
-        node["learnersWhoOpenAndDoNotLearn"] = users;
-        node.Remove("trend");
+        var node = JsonSerializer.SerializeToNode(IntelNotifications.Page(s, s, privacy, Period(s), null, []), Web)!.AsObject();
+        node["learnersWhoOpenAndDoNotLearn"] = node["users"]?.AsArray().Count ?? 0;
+        node["metrics"] = JsonSerializer.SerializeToNode(IntelNotifications.Measures.Select(m => new
+        {
+            m.Key, m.Label, value = R(m.Compute(s).Value), m.Definition, m.Limitation,
+        }), Web);
+        foreach (var gone in (string[])["users", "trend", "kpis", "byCampaign"]) node.Remove(gone);
+        if (node["legacy"] is JsonObject legacy)
+            foreach (var gone in (string[])["users", "trend", "period"]) legacy.Remove(gone);
         return Done(node, s, $"{s.Learners.Count} متعلمًا");
     }
 

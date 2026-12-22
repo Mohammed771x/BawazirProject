@@ -10,7 +10,7 @@ import '../../core/api/api_providers.dart';
 import '../../core/api/wordos_api.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/models/models.dart';
-import '../../core/notifications/reminder_providers.dart';
+import '../../core/notifications/notification_controller.dart';
 import '../../core/storage/preferences_providers.dart';
 import '../../core/support/support_contact.dart';
 import '../../core/theme/app_tokens.dart';
@@ -135,8 +135,8 @@ class SettingsScreen extends ConsumerWidget {
           const SizedBox(height: AppSpacing.lg),
           // The only thing the app does when it is not open (ADR-076), so the
           // switch for it belongs where a learner looks to stop it.
-          SectionHeader(title: s.remindersSection),
-          const _RemindersCard(),
+          SectionHeader(title: s.notificationsSection),
+          const _NotificationsCard(),
           const SizedBox(height: AppSpacing.lg),
           // How a learner reaches a person (ADR-053). Before this there was no
           // way at all — no address, no support screen — so someone who hit a
@@ -610,85 +610,141 @@ class _InterestsCardState extends ConsumerState<_InterestsCard> {
   }
 }
 
-/// Turning the daily reminders on and off (ADR-076).
+/// When the app may speak, and about what (ADR-147).
 ///
-/// The switch is this device's, not the account's: a learner with the app on a
-/// tablet at home and a phone in their pocket has a real reason to want one and
-/// not the other, and the OS permission it sits on top of is per-device too.
-class _RemindersCard extends ConsumerStatefulWidget {
-  const _RemindersCard();
+/// The choices are the account's and saved as they are made. What the phone's
+/// own settings allow is asked of the phone, and said when it is a no: a switch
+/// that is on while nothing can arrive would be claiming to work.
+class _NotificationsCard extends ConsumerStatefulWidget {
+  const _NotificationsCard();
 
   @override
-  ConsumerState<_RemindersCard> createState() => _RemindersCardState();
+  ConsumerState<_NotificationsCard> createState() => _NotificationsCardState();
 }
 
-class _RemindersCardState extends ConsumerState<_RemindersCard> {
-  late bool _enabled = ref.read(appPreferencesProvider).remindersEnabled;
-
-  /// True once the phone has refused permission.
-  ///
-  /// Worth saying out loud: with the switch on and the OS saying no, a learner
-  /// who is not being reminded would otherwise be looking at a control that
-  /// claims to be working.
+class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
+  /// What is on screen: the learner's last choice, while it is being saved.
+  NotificationPreferences? _shown;
+  bool _saving = false;
   bool _blocked = false;
 
-  Future<void> _set(bool enabled) async {
+  @override
+  void initState() {
+    super.initState();
+    _checkPhone();
+  }
+
+  Future<void> _checkPhone() async {
+    final allowed = await ref.read(notificationSchedulerProvider).initialize();
+    if (mounted) setState(() => _blocked = !allowed);
+  }
+
+  Future<void> _save(NotificationPreferences wanted) async {
+    final before =
+        _shown ?? ref.read(notificationPreferencesProvider).valueOrNull;
+    if (before == null || _saving) return;
     setState(() {
-      _enabled = enabled;
-      if (!enabled) _blocked = false;
+      _shown = wanted;
+      _saving = true;
     });
-
-    final controller = ref.read(reminderControllerProvider);
-    if (!enabled) {
-      await controller.disable();
-      return;
+    try {
+      final turnedOn = wanted.enabled && !before.enabled;
+      final saved = await ref
+          .read(notificationControllerProvider)
+          .save(wanted, askAgain: turnedOn);
+      if (!mounted) return;
+      setState(() => _shown = saved);
+      // Turning them on is what prompts, so the answer may be a new one.
+      if (turnedOn) await _checkPhone();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _shown = before);
+      final error = ApiException.from(e);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(ref
+              .read(stringsProvider)
+              .apiError(error.code, error.message))));
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
+  }
 
-    await controller.enable();
-
-    // Asked after the fact rather than before: `enable` is what prompts, and
-    // the answer is only interesting once it has.
-    final granted =
-        await ref.read(notificationSchedulerProvider).initialize();
-    if (mounted) setState(() => _blocked = !granted);
+  Future<void> _pick(
+      String from, NotificationPreferences Function(String) change) async {
+    final parts = from.split(':');
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+          hour: int.tryParse(parts.first) ?? 0,
+          minute: int.tryParse(parts.last) ?? 0),
+    );
+    if (picked == null) return;
+    await _save(change('${picked.hour.toString().padLeft(2, '0')}:'
+        '${picked.minute.toString().padLeft(2, '0')}'));
   }
 
   @override
   Widget build(BuildContext context) {
     final s = ref.watch(stringsProvider);
+    final loaded = ref.watch(notificationPreferencesProvider);
+    final p = _shown ?? loaded.valueOrNull;
+    if (p == null) {
+      return AppCard(
+        child: loaded.hasError
+            ? TextButton(
+                onPressed: () => ref.invalidate(notificationPreferencesProvider),
+                child: Text(s.retry),
+              )
+            : const Center(child: CircularProgressIndicator()),
+      );
+    }
 
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // A Row and a Switch rather than a SwitchListTile: a ListTile paints
-          // its background on the nearest Material ancestor, and every card on
-          // this screen is a decorated box — which Flutter flags as an error,
-          // not a warning.
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final faint = context.text.bodySmall
+        ?.copyWith(color: context.colors.onSurface.withValues(alpha: 0.65));
+    // A Row and a Switch rather than a SwitchListTile: a ListTile paints its
+    // background on the nearest Material ancestor, and every card on this
+    // screen is a decorated box — which Flutter flags as an error.
+    Widget toggle(String label, bool value, NotificationPreferences Function(bool) change,
+            {String? explainer, bool title = false}) =>
+        MergeSemantics(
+          child: Row(
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(s.dailyReminders, style: context.text.titleSmall),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      s.dailyRemindersExplainer,
-                      style: context.text.bodySmall?.copyWith(
-                        color:
-                            context.colors.onSurface.withValues(alpha: 0.65),
-                      ),
-                    ),
+                    Text(label,
+                        style: title
+                            ? context.text.titleSmall
+                            : context.text.bodyMedium),
+                    if (explainer != null) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(explainer, style: faint),
+                    ],
                   ],
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Switch.adaptive(value: _enabled, onChanged: _set),
+              Switch.adaptive(value: value, onChanged: (v) => _save(change(v))),
             ],
           ),
-          if (_enabled && _blocked) ...[
+        );
+    Widget clock(String label, String time, NotificationPreferences Function(String) change) =>
+        Expanded(
+          child: OutlinedButton(
+            onPressed: () => _pick(time, change),
+            child: Text('$label ${_clock(context, time)}'),
+          ),
+        );
+
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          toggle(s.learningNotifications, p.enabled,
+              (v) => p.copyWith(enabled: v),
+              explainer: s.learningNotificationsExplainer, title: true),
+          if (p.enabled && _blocked) ...[
             const SizedBox(height: AppSpacing.xs),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -697,17 +753,67 @@ class _RemindersCardState extends ConsumerState<_RemindersCard> {
                     size: 18, color: context.palette.warning),
                 const SizedBox(width: AppSpacing.xs),
                 Expanded(
-                  child: Text(
-                    s.remindersBlocked,
-                    style: context.text.bodySmall,
-                  ),
+                  child: Text(s.notificationsBlocked,
+                      style: context.text.bodySmall),
                 ),
               ],
             ),
           ],
+          if (p.enabled) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(s.notificationTime, style: context.text.titleSmall),
+            const SizedBox(height: AppSpacing.xs),
+            SegmentedButton<PreferredTime>(
+              segments: [
+                for (final time in PreferredTime.values)
+                  ButtonSegment(
+                    value: time,
+                    label: Column(
+                      children: [
+                        Text(s.preferredTime(time)),
+                        if (p.hours[time] case final hour?)
+                          Text(_clock(context, '$hour:00'), style: faint),
+                      ],
+                    ),
+                  ),
+              ],
+              selected: {p.time},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => _save(p.copyWith(time: v.first)),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(s.quietHours, style: context.text.titleSmall),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(s.quietHoursExplainer, style: faint),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                clock(s.quietFrom, p.quietFrom, (v) => p.copyWith(quietFrom: v)),
+                const SizedBox(width: AppSpacing.sm),
+                clock(s.quietUntil, p.quietUntil,
+                    (v) => p.copyWith(quietUntil: v)),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(s.notifyAbout, style: context.text.titleSmall),
+            toggle(s.notifySkill, p.skill, (v) => p.copyWith(skill: v)),
+            toggle(s.notifyMission, p.mission, (v) => p.copyWith(mission: v)),
+            toggle(s.notifyReview, p.review, (v) => p.copyWith(review: v)),
+            toggle(s.notifyFilm, p.film, (v) => p.copyWith(film: v)),
+            toggle(s.notifyProgress, p.progress, (v) => p.copyWith(progress: v)),
+          ],
         ],
       ),
     );
+  }
+
+  /// `20:00` as this phone writes the time.
+  static String _clock(BuildContext context, String time) {
+    final parts = time.split(':');
+    return TimeOfDay(
+      hour: (int.tryParse(parts.first) ?? 0) % 24,
+      minute: int.tryParse(parts.last) ?? 0,
+    ).format(context);
   }
 }
 

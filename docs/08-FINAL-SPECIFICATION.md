@@ -593,44 +593,40 @@ may overrule exactly as they may when writing a meaning on the way in (ADR-074).
 | Per-skill level | the server | user-selected, shown apart from the validated level |
 | Per-skill daily target (5–15) | the server | |
 | Interests | the server | editable at any time |
-| Daily reminders on/off | the device | ADR-076 — the alarms are this phone's, and so is the OS permission |
+| Notifications: on/off, preferred time, quiet hours, which kinds | the server | ADR-147. The OS permission is the phone's, and it reports it |
 | Sign out | — | in the toolbar, one tap, with a confirmation |
 
-### Daily reminders (ADR-076, ADR-090)
+### Notifications (ADR-147)
 
-Two a day, morning and evening. They are
-**local notifications** — no Firebase, no push, no device token — so the phone fires them
-offline with the app closed.
+At most one a day by default, at the time the learner chose (morning, afternoon or
+evening), and only on a day that asks something of them. They are **local notifications**:
+the phone raises them offline with the app closed, and there is no push service.
 
-That is what shapes the design. There is nobody to ask what a notification should say at
-the moment it goes off, so the *server* decides in advance: a week of them, one per slot
-per day, each carrying the count that will be true at that moment. A word waiting out a
-spaced gap is "nothing due yet" on Tuesday and "1 word is ready" on Thursday, and both
-are settled before either is scheduled. The phone translates them into the learner's
-language and hands them to the OS; it counts nothing (rule R1).
+So the server decides in advance, for seven days, from what will be true at each moment.
+In order of preference:
 
-**Twenty lines, not three** (ADR-090). A notification is the whole decision about whether
-the app is opened today, and the same sentence twice a day for a fortnight stops being
-read — before it stops being noticed, which is worse. Each line is gated on a fact the
-server holds: a streak only goes to somebody who has one, a level that rose only to
-somebody whose level rose, a welcome back only to somebody who has been away. None of
-them scolds, none of them names the backlog, and most of them carry no number at all.
+| Situation | When | Opens |
+|---|---|---|
+| The week's film | the rest day, with the film on and not yet watched | the film |
+| Mission left half-way | today's mission begun and not finished; says how much is left | the mission |
+| Skill ready | words newly due at a skill; says the skill and one lesson's count | that skill's exercise |
+| Review ready | words ripe for the weekly challenge | the challenge |
+| Nearly Active | words due at the last skill | that exercise |
+| Difficult words | nothing due, and words that keep being missed; names three | the mission, which lists them |
+| Mission waiting | the day has a mission in it | the mission |
+| First word | no words at all, every third day | adding a word |
 
-**A line may only rest on a fact that will still be true when it fires.** These are
-scheduled up to a week ahead and cannot be corrected, so anything that looks backwards —
-a streak, yesterday, a recent promotion — is restricted to *today's* slots, and the days
-beyond are filled from what the schedule itself projects. A learner told they are on a
-five-day streak on their third day away has learned that the app does not know them.
+What is never sent: anything after the day's mission is finished, a skill already
+practised that day, the same duty twice, anything in the quiet hours, more than the daily
+and weekly limits, or anything on a day with nothing to do.
 
-Two messages are never rotated away, because their whole value is the moment they arrive:
-the day the weekly challenge opens, and the evening a run of days is about to end. The
-challenge is announced twice at most — when it opens, and the next day if more than one
-sitting is waiting — never daily.
+The plan is asked for again when the app is opened, when it is left, and after each
+lesson, and what the phone holds is replaced. Finishing a mission therefore takes back
+that evening's reminder. If the phone has no connection at that moment, it cannot.
 
-Times are the learner's own wall clock. The plan is refetched on every app open and
-resume, and each refresh replaces what is pending rather than adding to it. Signing out
-cancels everything: a pending "you have 4 words ready" for an account nobody is signed
-into is a notification about somebody else's vocabulary.
+The Owner edits the sentences and the limits in the admin site. Signing out clears
+everything pending. App versions before 1.5.0 keep the two daily reminders of ADR-076 and
+ADR-090 until they are updated.
 
 ### Which language the app uses (ADR-035)
 

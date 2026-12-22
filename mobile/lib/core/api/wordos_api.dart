@@ -226,17 +226,27 @@ abstract class WordOsApi {
   /// Succeeds for a word that is already deleted, so a retry is safe.
   Future<void> deleteWord(String wordId);
 
-  /// The daily reminders this device should schedule (ADR-076).
+  /// One exchange about notifications (ADR-147): what became of the ones this
+  /// phone had, and the ones it should have.
   ///
-  /// One entry per time of day for the next several days, each carrying what
-  /// will be true when it fires. They are computed here rather than on the
-  /// phone for the ordinary reason (rule R1) and one specific one: a local
-  /// notification goes off with no network and usually with the app closed, so
-  /// whatever it says has to be settled days in advance.
+  /// [allowed] is the phone's own permission. [enabled] is the switch builds
+  /// before 1.5.0 kept on the phone, read by the server only for a learner it
+  /// has no choices for.
   ///
-  /// Refetched whenever the app is opened, which is also what keeps a learner
-  /// who uses the app daily from ever reaching the end of the list.
-  Future<List<DailyReminder>> dailyReminders();
+  /// Never announced as a change (ADR-094): nothing on screen reads it, and
+  /// announcing it would call for another.
+  Future<List<PlannedNotification>> syncNotifications({
+    String? timeZone,
+    required bool allowed,
+    required bool enabled,
+    required List<NotificationReport> reports,
+  });
+
+  Future<NotificationPreferences> notificationPreferences();
+
+  /// Replaces them whole, and answers with them as saved.
+  Future<NotificationPreferences> saveNotificationPreferences(
+      NotificationPreferences preferences);
 
   /// The learner's own vocabulary, newest first.
   ///

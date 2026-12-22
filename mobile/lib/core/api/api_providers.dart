@@ -46,7 +46,7 @@ class AppEnvironment {
   /// every event and every bug report from a learner's phone said "dev", and an
   /// old build could not be told from a new one (ADR-143).
   static const String version =
-      String.fromEnvironment('WORDOS_VERSION', defaultValue: '1.4.0');
+      String.fromEnvironment('WORDOS_VERSION', defaultValue: '1.5.0');
 
   /// Which platform the report came from — iOS, Android, web.
   static String get platformName {

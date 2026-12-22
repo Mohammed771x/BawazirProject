@@ -89,8 +89,8 @@ and review-date measurement (taken by the system the first time the decision
 log is read after the date, kept, and flagged in the sidebar). The 80 %
 threshold was dropped by the product owner.
 
-One item remains, and it is an app change, so it was deliberately not made
-here (the admin work touches no app code):
+One item remained, an app change. **Closed by ADR-147** (app 1.5.0): each notification
+has an id the phone reports by, so nothing is attributed from a slot any more.
 
 1. **The phone sending a reminder's kind** on `notification_opened`. Until then
    the kind is attributed from the last planned slot, and the page says so.

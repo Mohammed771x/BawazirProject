@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using WordOs.Api.Admin;
 using WordOs.Api.Missions;
+using WordOs.Api.Notifications;
 using WordOs.Application.Abstractions;
 using WordOs.Application.Sessions;
 using WordOs.Application.Words;
@@ -530,6 +531,7 @@ public static class SessionEndpoints
         WordOsConfiguration config,
         IOptions<AdminIntelOptions> intel,
         DailyMissionService missions,
+        NotificationAttribution notifications,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -539,9 +541,16 @@ public static class SessionEndpoints
         if (!Enum.TryParse<SkillType>(skill, ignoreCase: true, out var skillType))
             return Problems.BadRequest("INVALID_SKILL", "Unknown skill.");
 
+        var asked = clock.GetUtcNow();
         var started = await StartSessionAsync(
             userId.Value, skillType, practice == true, null, db, ai, config, intel, clock, ct);
         if (started.Error is not null) return started.Error;
+
+        // Which notification led here, if one did (ADR-147). New or resumed:
+        // an exercise left open and picked up from a notification counts too.
+        if (started.Session!.StartedAt < asked) started.Session.Resume(asked);
+        await notifications.StartedAsync(started.Session, ct);
+        await db.SaveChangesAsync(ct);
 
         if (started.Session is { IsPractice: false })
             await missions.SkillStartedAsync(userId.Value, ct);
@@ -1414,6 +1423,7 @@ public static class SessionEndpoints
         WordOsConfiguration config,
         IOptions<AdminIntelOptions> intel,
         DailyMissionService missions,
+        NotificationAttribution notifications,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -1689,6 +1699,7 @@ public static class SessionEndpoints
         await ServerEvents.LearningEndedAsync(db, session.UserId, session.Id, session.Skill, "skill",
             session.IsPractice, "completed", session.StartedAt, now, SessionTimeout(intel), ct,
             session.Skill == SkillType.Spelling ? null : session.LevelUsed);
+        await notifications.CompletedAsync(session.Id, ct);
         db.ActivityEvents.Add(ActivityEvent.Record(
             session.UserId,
             session.IsPractice
