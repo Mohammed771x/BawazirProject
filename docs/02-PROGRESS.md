@@ -16,7 +16,7 @@
 
 **Last updated:** 2026-12-22 (1.5.0 merged — ADR-147 to ADR-151)
 
-> **2026-12-22 — Version 1.5.0: everything is merged. Not pushed, not deployed.**
+> **2026-12-22 — Version 1.5.0: everything is merged. Deployed the same day.**
 > Notifications (ADR-147), progress (ADR-148), weekly reports (ADR-149), skill difficulty
 > (ADR-150) and rewards (ADR-151), on top of the Daily Mission. App **1.5.0+11**. Their own
 > entries below were written before the merge: where one says "not committed", this replaces it.
@@ -49,9 +49,13 @@
 > - **Not tried:** a physical phone, Android 13–15, production.
 >
 > **Next:**
-> 1. The owner applies the four migrations on Neon with `backend/migrate-neon.sh`.
-> 2. **Only then** push `main`: Render deploys it, and this code needs the new tables.
-> 3. Build and hand over the 1.5.0 app.
+> 1. Done 2026-12-22: the owner applied the four migrations on Neon (63 users, 1,511 words,
+>    unchanged; every grant ok).
+> 2. Done 2026-12-22: `cf00782` live on Render about 90 seconds after the push. Checked from
+>    outside only: health and database, that the new routes ask for a sign-in, and that the
+>    admin site is the new one. Not seen signed in yet.
+> 3. The owner tries `~/Desktop/WordOS.apk` (1.5.0+11, Android arm64). It installs and opens at
+>    the sign-in screen on the Android emulator. No iPhone build of 1.5.0 has been released.
 > 4. The owner judges the point values and shield requirements, which are a first guess.
 
 > **2026-12-22 — Rewards: XP, achievements, shields and the avatar (ADR-151).**
