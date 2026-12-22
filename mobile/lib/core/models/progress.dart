@@ -2,7 +2,7 @@ import 'enums.dart';
 
 /// The learner's own progress (ADR-148). `GET /api/progress`.
 ///
-/// Every figure, share, verdict and badge was worked out on the server. The
+/// Every figure, share and verdict was worked out on the server. The
 /// app draws them, and a share that is null is one that cannot be known yet —
 /// never a zero (rule R1).
 class StudentProgress {
@@ -15,7 +15,6 @@ class StudentProgress {
     required this.journey,
     required this.comparison,
     required this.trends,
-    required this.badges,
   });
 
   final VocabularyProgress vocabulary;
@@ -26,7 +25,6 @@ class StudentProgress {
   final List<JourneyStage> journey;
   final List<WeekComparison> comparison;
   final ProgressTrends trends;
-  final List<Milestone> badges;
 
   factory StudentProgress.fromJson(Map<String, dynamic> json) =>
       StudentProgress(
@@ -38,7 +36,6 @@ class StudentProgress {
         journey: _list(json['journey'], JourneyStage.fromJson),
         comparison: _list(json['comparison'], WeekComparison.fromJson),
         trends: ProgressTrends.fromJson(_map(json['trends'])),
-        badges: _list(json['badges'], Milestone.fromJson),
       );
 }
 
@@ -429,41 +426,5 @@ class ProgressTrends {
       for (final s in json['skillsReady'] as List<dynamic>? ?? const [])
         SkillType.fromWire(s as String?),
     ],
-  );
-}
-
-enum BadgeKind {
-  activeWords('ACTIVE_WORDS'),
-  streak('STREAK'),
-  activities('ACTIVITIES'),
-  allSkills('ALL_SKILLS');
-
-  const BadgeKind(this.wire);
-  final String wire;
-}
-
-class Milestone {
-  const Milestone({
-    required this.kind,
-    required this.value,
-    this.earned,
-    this.next,
-  });
-
-  /// Null for a badge this build has never heard of, which is not drawn.
-  final BadgeKind? kind;
-  final int value;
-
-  /// The highest step reached, or null before the first.
-  final int? earned;
-
-  /// The step after it, or null at the top.
-  final int? next;
-
-  factory Milestone.fromJson(Map<String, dynamic> json) => Milestone(
-    kind: BadgeKind.values.where((b) => b.wire == json['key']).firstOrNull,
-    value: _int(json['value']),
-    earned: (json['earned'] as num?)?.toInt(),
-    next: (json['next'] as num?)?.toInt(),
   );
 }

@@ -64,21 +64,3 @@ public sealed record WeekComparison(
                 Math.Abs(current - previous) <= flat ? ProgressVerdict.Same
                 : current > previous ? ProgressVerdict.Up : ProgressVerdict.Down, null);
 }
-
-/// <summary>
-/// A badge family, how far along it the learner is, and what comes next.
-/// </summary>
-/// <remarks>
-/// Every value fed in only ever grows, so a badge once shown is never taken
-/// back: not by a missed day, and not by deleting a word.
-/// </remarks>
-public sealed record Milestone(string Key, int Value, int? Earned, int? Next)
-{
-    public static Milestone Of(string key, int value, IEnumerable<int> steps)
-    {
-        var ladder = steps.Where(s => s > 0).Distinct().Order().ToList();
-        return new Milestone(key, value,
-            ladder.Where(s => s <= value).Select(s => (int?)s).LastOrDefault(),
-            ladder.Where(s => s > value).Select(s => (int?)s).FirstOrDefault());
-    }
-}

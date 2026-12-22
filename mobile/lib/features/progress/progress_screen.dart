@@ -12,6 +12,7 @@ import '../../core/models/models.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/theme/skill_visuals.dart';
 import '../../core/widgets/app_widgets.dart';
+import '../journey/journey_card.dart';
 import 'progress_charts.dart';
 
 final progressProvider = FutureProvider.autoDispose<StudentProgress>((ref) {
@@ -119,8 +120,8 @@ class ProgressScreen extends ConsumerWidget {
         gap,
         _TrendsSection(p),
         gap,
-        SectionHeader(title: s.achievements),
-        _Badges(p.badges),
+        // Achievements live in one place, and it is not here (ADR-151).
+        const JourneyCard(),
       ],
     );
   }
@@ -637,11 +638,12 @@ class _ConsistencyCard extends ConsumerWidget {
 
 /// A progress bar of one or more parts, first to last in reading direction.
 class _Bar extends StatelessWidget {
-  const _Bar({required this.parts, required this.of, this.height = 10});
+  const _Bar({required this.parts, required this.of});
 
   final List<(int, Color)> parts;
   final int of;
-  final double height;
+
+  static const double height = 10;
 
   @override
   Widget build(BuildContext context) {
@@ -1177,86 +1179,6 @@ class _TrendsSectionState extends ConsumerState<_TrendsSection> {
             ),
           ),
       ],
-    );
-  }
-}
-
-// ── Achievements ─────────────────────────────────────────────────────────────
-
-class _Badges extends ConsumerWidget {
-  const _Badges(this.badges);
-
-  final List<Milestone> badges;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = ref.watch(stringsProvider);
-    return AppCard(
-      child: Column(
-        children: [
-          for (final b in badges)
-            if (b.kind != null) _badge(context, s, b),
-        ],
-      ),
-    );
-  }
-
-  Widget _badge(BuildContext context, AppStrings s, Milestone b) {
-    final icon = switch (b.kind!) {
-      BadgeKind.activeWords => Icons.verified_rounded,
-      BadgeKind.streak => Icons.local_fire_department_rounded,
-      BadgeKind.activities => Icons.task_alt_rounded,
-      BadgeKind.allSkills => Icons.stars_rounded,
-    };
-    final earned = b.earned != null;
-    final color = earned
-        ? context.palette.warning
-        : context.colors.onSurface.withValues(alpha: 0.35);
-
-    return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.14),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: color),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (earned)
-                    Text(
-                      '${s.badgeTitle(b.kind!, b.earned!)} · ${s.badgeEarned}',
-                      style: context.text.titleSmall,
-                    ),
-                  if (b.next != null) ...[
-                    if (earned) const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      '${s.badgeTitle(b.kind!, b.next!)}: '
-                      '${s.badgeProgress(b.value, b.next!)}',
-                      style: earned ? _quiet(context) : context.text.titleSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    _Bar(
-                      parts: [(b.value.clamp(0, b.next!), color)],
-                      of: b.next!,
-                      height: 6,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

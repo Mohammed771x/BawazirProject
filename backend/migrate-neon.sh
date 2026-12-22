@@ -33,7 +33,8 @@ dotnet ef database update --project src/WordOs.Infrastructure --startup-project 
 # A table made by wordos_migrator does not reach wordos_app by itself, and that
 # shows only as a 500 once a learner touches it.
 tables=(product_settings weekly_films daily_missions daily_mission_items
-        supplemental_review_sessions supplemental_review_items word_reinforcement_history)
+        supplemental_review_sessions supplemental_review_items word_reinforcement_history
+        achievement_definitions user_achievements xp_transactions reward_steps reward_profiles)
 for t in $tables; do
   $db -c "grant select, insert, update, delete on $t to wordos_app"
   $db -c "select '  $t: ' || case when has_table_privilege('wordos_app','$t','select')

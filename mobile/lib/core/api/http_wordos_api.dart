@@ -624,6 +624,16 @@ class HttpWordOsApi implements WordOsApi {
       _put('/progress/goal', {'days': days});
 
   @override
+  Future<Journey> journey() async => Journey.fromJson(await _get('/journey'));
+
+  /// Not through [_post]: that tells every screen to read again, and nothing
+  /// any of them shows has changed.
+  @override
+  Future<void> journeySeen(String asOf) => _guard(
+    () => _dio.post<dynamic>('/journey/seen', data: {'asOf': asOf}),
+  );
+
+  @override
   Future<DailyMission> dailyMission() async =>
       DailyMission.fromJson(await _get('/daily-mission'));
 

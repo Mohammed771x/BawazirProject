@@ -709,6 +709,87 @@ export interface MissionSettingsView {
   canEdit: boolean
 }
 
+/** Achievements, XP, shields and the avatar (ADR-151). */
+export interface RewardsPage {
+  period: Period
+  kpis: Kpi[]
+  learners: number
+  started: number
+  shields: RankCount[]
+  avatars: RankCount[]
+  xpByReason: { reason: string; points: number; count: number }[]
+  achievements: AchievementRow[]
+}
+
+export interface RankCount { key: string; name: string; color: string; active: boolean; learners: number }
+
+/** Mirrors `AchievementDefinition.Content`; its key is in the address and never changes. */
+export interface AchievementInput {
+  category: string
+  metric: string
+  threshold: number
+  titleAr: string
+  titleEn: string
+  descriptionAr: string
+  descriptionEn: string
+  xp: number
+  active: boolean
+  sortOrder: number
+  startsOn: string | null
+  endsOn: string | null
+}
+
+export interface AchievementRow extends AchievementInput { key: string; holders: number; unlockedInPeriod: number }
+
+export interface RewardRank {
+  key: string
+  nameAr: string
+  nameEn: string
+  look: number
+  color: string
+  active: boolean
+  xp: number
+  requirements: { metric: string; target: number }[]
+}
+
+export interface RewardCampaign {
+  key: string
+  nameAr: string
+  nameEn: string
+  from: string
+  to: string
+  multiplier: number
+  active: boolean
+  reasons: string[]
+}
+
+/** Mirrors `RewardSettings` exactly; the server validates every value. */
+export interface RewardSettings {
+  enabled: boolean
+  xpEnabled: boolean
+  achievementsEnabled: boolean
+  shieldsEnabled: boolean
+  avatarEnabled: boolean
+  campaignsEnabled: boolean
+  milestoneXpEnabled: boolean
+  disabledCategories: string[]
+  consistentWeekDays: number
+  upcomingCount: number
+  xp: { reason: string; points: number; enabled: boolean }[]
+  shields: RewardRank[]
+  avatarStages: RewardRank[]
+  campaigns: RewardCampaign[]
+}
+
+export interface RewardSettingsView {
+  settings: RewardSettings
+  defaults: RewardSettings
+  updatedAt: string | null
+  canEdit: boolean
+  metrics: string[]
+  categories: string[]
+}
+
 export interface Meta {
   me: { id: string; name: string; email: string; role: 'OWNER' | 'ANALYST' }
   canSeeContact: boolean

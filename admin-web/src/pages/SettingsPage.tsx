@@ -24,7 +24,8 @@ const ACTION_LABEL: Record<string, string> = {
   'decision.reject': 'رفض اقتراحًا', 'decision.implement': 'سجّل تنفيذ قرار', 'decision.reschedule': 'غيّر موعد تقييم',
   'decision.outcome': 'سجّل نتيجة', 'decision.close': 'أغلق قرارًا',
   'change.recorded': 'سجّل تغييرًا', 'change.edited': 'عدّل تغييرًا', 'change.concluded': 'كتب نتيجة تغيير',
-  'settings.missions': 'غيّر إعدادات المهمة اليومية',
+  'settings.missions': 'غيّر إعدادات المهمة اليومية', 'settings.rewards': 'غيّر إعدادات المكافآت',
+  'achievement.add': 'أضاف إنجازًا', 'achievement.edit': 'عدّل إنجازًا',
 }
 
 const COVERAGE: Record<string, [string, string]> = {

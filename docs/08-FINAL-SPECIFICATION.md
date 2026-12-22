@@ -565,7 +565,7 @@ left, and am I steady at it. Everything on it is worked out by the server.
   words at it, and a word opens its own five skills.
 - **Over the weeks** — accuracy, words that became Active, learning days, and success in one
   skill at a time.
-- **Achievements** — for learning only. Adding words earns none, and none is taken back.
+- **رحلتي** — a card that opens the learner's rewards (8d).
 
 **A learning day** is a day on which something was finished: an exercise, a review, a practice
 or the week's film. Opening the app is not one, and neither is leaving an exercise half-way.
@@ -574,6 +574,29 @@ Practice counts because the two-day gaps can leave a learner with nothing due.
 **It never claims more than it knows.** A rate from a handful of answers is not shown, a chart
 waits for two weeks with figures, and a rise or fall is stated only when both weeks can be
 compared. Otherwise the page says why not.
+
+## 8d. My WordOS Journey
+
+**رحلتي في WordOS** (ADR-151), opened from a card on the hub and on تقدمي.
+
+- **The avatar** — a falcon that starts in its egg and ends crowned: Beginner, Developing,
+  Advanced, Expert, Vocabulary Master. Each stage asks for passed skills and learning days,
+  and the later ones for Active words.
+- **The shield** — Bronze, Silver, Gold, Platinum. Each asks for several things at once, and
+  the page shows every one with how far the learner is.
+- **XP** — for a word passing a skill or becoming Active, a finished mission, weekly review
+  or film, a consistent week, and for reaching an achievement, shield or stage. Never for
+  opening the app, and never twice for the same thing.
+- **Achievements** — word collection, active vocabulary, the five skills, consistency and
+  special ones. Locked ones show how far along they are.
+- **What is next** — one sentence, such as *"3 more Active words to unlock your Silver
+  Shield"*, and the next few after it.
+
+**Celebrations** appear on the main tabs and never over a lesson. Points alone pass by at
+the top of the screen. A badge, shield or new stage opens a window.
+
+Rewards read the learning and never change it. Nothing earned is taken back. The team
+switches, prices and adds rewards in the admin site, under **المكافآت والإنجازات**.
 
 ---
 

@@ -2,6 +2,7 @@ import type { AdminApi, FunnelQuery } from './client'
 import type {
   DifficultyFilters, DifficultyReport, AiConversation, AiMessage, AttentionGroups, Behavior, ChangeDetail, ChangeInput, DayDetail, ChangeRow, CohortSide, DecisionDetail, DecisionInput,
   DecisionRow, Definitions, Evaluation, FeedbackItem, FeedbackPage, Filters, FrictionDetail, FunnelReport, FunnelResult, StopReason,
+  AchievementInput, AchievementRow, RewardRank, RewardSettings, RewardSettingsView, RewardsPage,
   FrictionItem, InquirySummary, Investigation, Kpi, Learning, MeasureDef, Meta, MissionSettings, MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session,
   Skill, SkillDetail, SkillSummary, TimelineEvent, User360, UserRow,
 } from './types'
@@ -48,6 +49,30 @@ const day = (offset: number) => {
   return d.toISOString().slice(0, 10)
 }
 const iso = (offsetDays: number, hours = 0) => new Date(Date.now() - offsetDays * 864e5 - hours * 36e5).toISOString()
+
+const rank = (key: string, nameAr: string, nameEn: string, look: number, color: string, xp: number, asks: [string, number][]): RewardRank =>
+  ({ key, nameAr, nameEn, look, color, active: true, xp, requirements: asks.map(([metric, target]) => ({ metric, target })) })
+
+const REWARD_SETTINGS: RewardSettings = {
+  enabled: true, xpEnabled: true, achievementsEnabled: true, shieldsEnabled: true, avatarEnabled: true, campaignsEnabled: true,
+  milestoneXpEnabled: true, disabledCategories: [], consistentWeekDays: 4, upcomingCount: 4,
+  xp: [['SKILL_PASSED', 10], ['WORD_ACTIVATED', 50], ['DAILY_MISSION', 20], ['WEEKLY_REVIEW', 30], ['WEEKLY_FILM', 40], ['CONSISTENT_WEEK', 50]]
+    .map(([reason, points]) => ({ reason: reason as string, points: points as number, enabled: true })),
+  shields: [
+    rank('BRONZE', 'الدرع البرونزي', 'Bronze Shield', 1, '#B87333', 50, [['WORDS_ADDED', 5], ['SKILLS_COMPLETED', 10], ['LEARNING_DAYS', 3]]),
+    rank('SILVER', 'الدرع الفضي', 'Silver Shield', 2, '#8E9BAE', 150, [['WORDS_ADDED', 20], ['ACTIVE_WORDS', 5], ['LEARNING_DAYS', 10]]),
+  ],
+  avatarStages: [
+    rank('BEGINNER', 'المبتدئ', 'Beginner', 1, '#8A7CF0', 0, []),
+    rank('DEVELOPING', 'الصاعد', 'Developing', 2, '#3B9EDB', 30, [['SKILLS_COMPLETED', 15], ['LEARNING_DAYS', 4]]),
+  ],
+  campaigns: [{ key: 'WINTER', nameAr: 'أسبوع الشتاء', nameEn: 'Winter Week', from: iso(0).slice(0, 10), to: iso(-6).slice(0, 10), multiplier: 2, active: true, reasons: ['SKILL_PASSED'] }],
+}
+
+const achievement = (key: string, category: string, metric: string, threshold: number, titleAr: string, titleEn: string, xp: number, sortOrder: number): AchievementRow => ({
+  key, category, metric, threshold, titleAr, titleEn, descriptionAr: titleAr, descriptionEn: titleEn, xp, active: true, sortOrder,
+  startsOn: null, endsOn: null, holders: Math.max(0, 24 - threshold), unlockedInPeriod: Math.max(0, 9 - threshold),
+})
 const wait = <T,>(value: T, ms = 250) => new Promise<T>((ok) => setTimeout(() => ok(structuredClone(value)), ms))
 
 const FLAGS = ['recently_inactive', 'high_abandonment', 'repeated_failures', 'speaking_failure', 'high_overdue', 'hoarder']
@@ -524,6 +549,44 @@ export class MockAdminApi implements AdminApi {
   }
 
   private missionSettingsView: MissionSettingsView = { settings: MISSION_SETTINGS, defaults: MISSION_SETTINGS, updatedAt: null, canEdit: true }
+  private rewardRows: AchievementRow[] = [
+    achievement('WORDS_5', 'WORD_COLLECTION', 'WORDS_ADDED', 5, 'أول 5 كلمات', 'First 5 Words', 10, 1),
+    achievement('WORDS_10', 'WORD_COLLECTION', 'WORDS_ADDED', 10, '10 كلمات', '10 Words', 15, 2),
+    achievement('ACTIVE_1', 'ACTIVE_VOCABULARY', 'ACTIVE_WORDS', 1, 'أول كلمة نشطة', 'First Active Word', 30, 21),
+    achievement('READING_MASTER', 'SKILL_MASTERY', 'READING_PASSED', 20, 'متقن القراءة', 'Reading Master', 100, 41),
+    achievement('DAYS_5', 'CONSISTENCY', 'LEARNING_DAYS', 5, '5 أيام تعلّم', '5 Learning Days', 30, 61),
+    achievement('FIRST_FILM', 'SPECIAL', 'FILMS_COMPLETED', 1, 'أول فيلم أسبوعي', 'First Weekly Film', 50, 82),
+  ]
+  private rewardView: RewardSettingsView = {
+    settings: REWARD_SETTINGS, defaults: REWARD_SETTINGS, updatedAt: null, canEdit: true,
+    metrics: ['WORDS_ADDED', 'ACTIVE_WORDS', 'SKILLS_COMPLETED', 'READING_PASSED', 'LEARNING_DAYS', 'CONSISTENT_WEEKS', 'FILMS_COMPLETED'],
+    categories: ['WORD_COLLECTION', 'ACTIVE_VOCABULARY', 'SKILL_MASTERY', 'CONSISTENCY', 'SPECIAL'],
+  }
+  rewards(f: Filters): Promise<RewardsPage> {
+    const kpi = (key: string, label: string, value: number, previous: number, format: Kpi['format']): Kpi => ({ key, label, value, previous, format, hint: null })
+    const count = (r: RewardRank, i: number) => ({ key: r.key, name: r.nameAr, color: r.color, active: r.active, learners: 14 - i * 6 })
+    return wait({
+      period: period(f), learners: 24, started: 20,
+      kpis: [kpi('achievements_unlocked', 'إنجازات فُتحت', 61, 44, 'int'), kpi('xp_awarded', 'نقاط مُنحت', 8420, 7010, 'int'),
+        kpi('shield_learners', 'متعلمون لديهم درع', 0.58, 0.41, 'pct'), kpi('achievement_learners', 'متعلمون لديهم إنجاز', 0.83, 0.7, 'pct')],
+      shields: this.rewardView.settings.shields.map(count), avatars: this.rewardView.settings.avatarStages.map(count),
+      xpByReason: [['SKILL_PASSED', 412], ['WORD_ACTIVATED', 18], ['DAILY_MISSION', 77], ['ACHIEVEMENT', 61]]
+        .map(([reason, n]) => ({ reason: reason as string, points: (n as number) * 10, count: n as number })),
+      achievements: this.rewardRows,
+    })
+  }
+  rewardSettings(): Promise<RewardSettingsView> { return wait(this.rewardView) }
+  saveRewardSettings(settings: RewardSettings): Promise<RewardSettingsView> {
+    this.rewardView = { ...this.rewardView, settings, updatedAt: new Date().toISOString() }
+    return wait(this.rewardView)
+  }
+  saveAchievement(key: string, a: AchievementInput): Promise<void> {
+    const old = this.rewardRows.find((r) => r.key === key)
+    const row = { ...a, key, holders: old?.holders ?? 0, unlockedInPeriod: old?.unlockedInPeriod ?? 0 }
+    this.rewardRows = old ? this.rewardRows.map((r) => (r.key === key ? row : r)) : [...this.rewardRows, row]
+    return wait(undefined)
+  }
+
   missionSettings(): Promise<MissionSettingsView> { return wait(this.missionSettingsView) }
   saveMissionSettings(settings: MissionSettings): Promise<MissionSettingsView> {
     this.missionSettingsView = { ...this.missionSettingsView, settings, updatedAt: new Date().toISOString() }

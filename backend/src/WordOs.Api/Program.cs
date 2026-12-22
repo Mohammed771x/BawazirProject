@@ -10,6 +10,7 @@ using WordOs.Api.Admin;
 using WordOs.Api.Missions;
 using WordOs.Api.Progress;
 using WordOs.Api.Reports;
+using WordOs.Api.Rewards;
 using WordOs.Api.Endpoints;
 using WordOs.Application.Abstractions;
 using WordOs.Domain.Common;
@@ -258,6 +259,9 @@ builder.Services.Configure<StudentProgressOptions>(
     builder.Configuration.GetSection(StudentProgressOptions.SectionName));
 builder.Services.AddSingleton<ProgressCache>();
 builder.Services.AddScoped<StudentProgressService>();
+builder.Services.AddScoped<RewardSettingsStore>();
+builder.Services.AddScoped<RewardEvidence>();
+builder.Services.AddScoped<RewardService>();
 builder.Services.AddOptions<WeeklyReportOptions>().BindConfiguration("WeeklyReports")
     .Validate(o => Enum.IsDefined(o.ReportDay) && o.BatchSize > 0 && o.PollMinutes is > 0 and <= 1440
         && o.ReturnWindowDays is > 0 and <= 365 && TimeZoneInfo.TryFindSystemTimeZoneById(o.DefaultTimeZone, out _),
@@ -666,6 +670,8 @@ app.MapSpeechEndpoints();
 app.MapDailyMissionEndpoints();
 app.MapProgressEndpoints();
 app.MapWeeklyReports();
+app.MapRewardEndpoints();
+app.MapAdminRewardEndpoints();
 
 app.Run();
 

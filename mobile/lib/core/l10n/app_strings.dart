@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/enums.dart';
+import '../models/journey.dart';
 import '../models/mission.dart';
 import '../models/progress.dart';
 import '../models/reminder.dart';
@@ -1278,20 +1279,289 @@ class AppStrings {
   String get weekNoFigure => _('too few answers', 'إجابات قليلة');
 
   String get achievements => _('Achievements', 'إنجازاتي');
-  String badgeTitle(BadgeKind kind, int step) => switch (kind) {
-        BadgeKind.activeWords =>
-          _(step == 1 ? 'First active word' : '$step active words',
-              step == 1 ? 'أول كلمة نشطة' : '${_words(step)} نشطة'),
-        BadgeKind.streak => _('$step days in a row', '${_days(step)} متتالية'),
-        BadgeKind.activities =>
-          _(step == 1 ? 'First exercise' : '$step exercises',
-              step == 1 ? 'أول تمرين' : '$step ${step <= 10 ? 'تمارين' : 'تمرين'}'),
-        BadgeKind.allSkills =>
-          _('All five skills', 'المهارات الخمس كلها'),
+  // ── My WordOS Journey (ADR-151) ───────────────────────────────────────────
+  String get journeyTitle => _('My WordOS Journey', 'رحلتي في WordOS');
+  String get journeyOpen => _('Open my journey', 'افتح رحلتي');
+  String get journeyHint => _(
+        'Your avatar, shield and achievements',
+        'شخصيتك ودرعك وإنجازاتك',
+      );
+  String get journeyOff => _(
+        'Rewards are paused for now. Your learning is not affected.',
+        'المكافآت متوقفة حاليًا، ولا يؤثر ذلك في تعلّمك.',
+      );
+  String get stage => _('Stage', 'المرحلة');
+  String get shield => _('Shield', 'الدرع');
+  String get noShieldYet => _('No shield yet', 'لا درع بعد');
+  String get allStages => _('All the stages', 'كل المراحل');
+  String get allShields => _('All the shields', 'كل الدروع');
+  String get topStage =>
+      _('You reached the highest stage.', 'وصلت إلى أعلى مرحلة.');
+  String get topShield =>
+      _('You hold the highest shield.', 'حصلت على أعلى درع.');
+  String nextRank(String name) => _('Next: $name', 'التالي: $name');
+  String rankNeeds(String name) =>
+      _('What $name needs', 'المطلوب للوصول إلى: $name');
+  String get startsHere => _('Everyone starts here', 'يبدأ الجميع من هنا');
+  String reachedOn(String date) =>
+      _('Reached on $date', 'وصلت إليها في $date');
+  String unlockedOn(String date) => _('Unlocked on $date', 'حصلت عليه في $date');
+  String get notUnlockedYet => _('Not unlocked yet', 'لم تحصل عليه بعد');
+  String get requirementMet => _('done', 'اكتمل');
+
+  String get xpLabel => _('Experience points (XP)', 'نقاط الخبرة (XP)');
+  String xpAmount(int n) => _(
+        '$n XP',
+        n == 1
+            ? 'نقطة واحدة'
+            : n == 2
+            ? 'نقطتان'
+            : '$n ${n % 100 >= 3 && n % 100 <= 10 ? 'نقاط' : 'نقطة'}',
+      );
+  String xpGain(int n) => _('+$n XP', '+$n نقطة خبرة');
+  String xpThisWeek(int n) =>
+      _('${xpAmount(n)} this week', '${xpAmount(n)} هذا الأسبوع');
+  String get xpHow => _('How to earn XP', 'كيف تكسب النقاط؟');
+  String get xpHowNote => _(
+        'Points come from learning you finish. Opening the app or repeating '
+            'the same exercise gives none.',
+        'تأتي النقاط من تعلّم تكمله. فتح التطبيق أو تكرار التمرين نفسه لا يعطي '
+            'نقاطًا.',
+      );
+  String get xpRecent => _('Latest points', 'آخر النقاط');
+  String get xpNone => _(
+        'No points yet. Pass a skill with a word and they start here.',
+        'لا نقاط بعد. اجتز مهارة في كلمة لتبدأ.',
+      );
+  String xpReason(XpReason? reason, {int count = 1, String? name}) =>
+      switch (reason) {
+        XpReason.skillPassed => _(
+            count == 1 ? 'A word passed a skill' : '$count words passed a skill',
+            count == 1
+                ? 'كلمة اجتازت مهارة'
+                : count == 2
+                ? 'كلمتان اجتازتا مهارة'
+                : '${_words(count)} اجتازت مهارة',
+          ),
+        XpReason.wordActivated => _(
+            count == 1 ? 'A word became active' : '$count words became active',
+            count == 1
+                ? 'كلمة أصبحت نشطة'
+                : count == 2
+                ? 'كلمتان أصبحتا نشطتين'
+                : '${_words(count)} أصبحت نشطة',
+          ),
+        XpReason.dailyMission =>
+          _('Daily mission finished', 'إكمال المهمة اليومية'),
+        XpReason.weeklyReview =>
+          _('Weekly review finished', 'إكمال المراجعة الأسبوعية'),
+        XpReason.weeklyFilm => _(
+            'Weekly film watched and its questions answered',
+            'مشاهدة فيلم الأسبوع والإجابة عن أسئلته',
+          ),
+        XpReason.consistentWeek => _('A consistent week', 'أسبوع منتظم'),
+        XpReason.achievement => name == null
+            ? _('An achievement', 'إنجاز')
+            : _('Achievement: $name', 'إنجاز: $name'),
+        XpReason.shield => name ?? _('A new shield', 'درع جديد'),
+        XpReason.avatar => name == null
+            ? _('A new stage', 'مرحلة جديدة')
+            : _('Stage: $name', 'المرحلة: $name'),
+        null => name ?? _('Learning', 'تعلّم'),
       };
-  String badgeProgress(int value, int next) =>
-      _('$value of $next', '$value من $next');
-  String get badgeEarned => _('Earned', 'حصلت عليه');
+
+  String campaignLine(String times, String until) => _(
+        '×$times points until $until',
+        'النقاط ×$times حتى $until',
+      );
+
+  String get nextMilestone => _('Next milestone', 'إنجازك القادم');
+  String get comingUp => _('Coming up', 'قريبًا منك');
+  String get achievementsUnlocked =>
+      _('Achievements', 'إنجازات حصلت عليها');
+  String countOf(int value, int target) =>
+      _('$value of $target', '$value من $target');
+  String availableUntil(String date) =>
+      _('Until $date', 'متاح حتى $date');
+
+  String achievementCategory(AchievementCategory category) =>
+      switch (category) {
+        AchievementCategory.wordCollection =>
+          _('Word collection', 'جمع الكلمات'),
+        AchievementCategory.activeVocabulary =>
+          _('Active vocabulary', 'المفردات النشطة'),
+        AchievementCategory.skillMastery => _('Skills', 'المهارات'),
+        AchievementCategory.consistency => _('Consistency', 'الانتظام'),
+        AchievementCategory.special => _('Special', 'إنجازات خاصة'),
+      };
+
+  /// What a shield or a stage counts, as the name of the number beside it.
+  String rewardMetric(RewardMetric? metric) => switch (metric) {
+        RewardMetric.wordsAdded => wordsAdded,
+        RewardMetric.activeWords => wordsActive,
+        RewardMetric.skillsCompleted => skillsCompletedLabel,
+        RewardMetric.readingPassed => _skillWords(SkillType.reading),
+        RewardMetric.listeningPassed => _skillWords(SkillType.listening),
+        RewardMetric.speakingPassed => _skillWords(SkillType.speaking),
+        RewardMetric.spellingPassed => _skillWords(SkillType.spelling),
+        RewardMetric.writingPassed => _skillWords(SkillType.writing),
+        RewardMetric.learningDays => learningDays,
+        RewardMetric.consistentWeeks => _('Consistent weeks', 'أسابيع منتظمة'),
+        RewardMetric.weeklyCycles => _('Weekly cycles', 'دورات أسبوعية'),
+        RewardMetric.dailyMissions => _('Daily missions', 'مهام يومية'),
+        RewardMetric.weeklyReviews => _('Weekly reviews', 'مراجعات أسبوعية'),
+        RewardMetric.filmsCompleted => _('Weekly films', 'أفلام أسبوعية'),
+        RewardMetric.firstActiveWithinDays =>
+          _('First active word', 'أول كلمة نشطة'),
+        null => _('Learning', 'تعلّم'),
+      };
+
+  String _skillWords(SkillType skill) => _(
+        'Words through ${skillName(skill)}',
+        'كلمات اجتازت ${skillName(skill)}',
+      );
+
+  /// "2 more" where there is something already, and plainly "2" where not.
+  String _more(int n, bool some, String one, String many, String oneAr,
+          String twoAr, String fewAr, String manyAr, {bool feminine = true}) =>
+      _(
+        '$n ${some ? 'more ' : ''}${n == 1 ? one : many}',
+        switch (n) {
+          1 => some ? '$oneAr ${feminine ? 'أخرى' : 'آخر'}' : oneAr,
+          2 => twoAr,
+          _ => '$n ${n % 100 >= 3 && n % 100 <= 10 ? fewAr : manyAr}'
+              '${some ? ' أخرى' : ''}',
+        },
+      );
+
+  /// One thing left to do, as something the learner can go and do.
+  ///
+  /// Null for a metric this build does not know. [week] is how this week
+  /// stands, so a consistent week is asked for in days while it can still be
+  /// had, and not as "one more week".
+  String? milestoneGap(MilestoneGap gap, JourneyWeek week) {
+    final n = gap.remaining;
+    final some = gap.value > 0;
+    String words() =>
+        _more(n, some, 'word', 'words', 'كلمة', 'كلمتين', 'كلمات', 'كلمة');
+    String days(int n, bool some) => _more(
+          n, some, 'day', 'days', 'يوم', 'يومين', 'أيام', 'يومًا',
+          feminine: false);
+    String skill(SkillType s) => _(
+          'pass ${skillName(s)} with ${words()}',
+          'اجتز ${skillName(s)} في ${words()}',
+        );
+    return switch (gap.metric) {
+      RewardMetric.wordsAdded => _('add ${words()}', 'أضف ${words()}'),
+      RewardMetric.activeWords => _(
+          'take ${words()} to Active Vocabulary',
+          'أوصل ${words()} إلى المفردات النشطة',
+        ),
+      RewardMetric.skillsCompleted => _(
+          'pass ${_more(n, some, 'skill', 'skills', '', '', '', '')}',
+          'اجتز ${_more(n, some, '', '', 'مهارة', 'مهارتين', 'مهارات', 'مهارة')}',
+        ),
+      RewardMetric.readingPassed => skill(SkillType.reading),
+      RewardMetric.listeningPassed => skill(SkillType.listening),
+      RewardMetric.speakingPassed => skill(SkillType.speaking),
+      RewardMetric.spellingPassed => skill(SkillType.spelling),
+      RewardMetric.writingPassed => skill(SkillType.writing),
+      RewardMetric.learningDays => _(
+          'learn on ${days(n, some)}',
+          'تعلّم في ${days(n, some)}',
+        ),
+      RewardMetric.consistentWeeks => () {
+          final left = week.needed - week.days;
+          if (n == 1 && left > 0 && left <= week.daysLeft) {
+            return _(
+              'learn on ${days(left, week.days > 0)} this week',
+              'تعلّم في ${days(left, week.days > 0)} هذا الأسبوع',
+            );
+          }
+          return _(
+            'finish ${_more(n, some, 'consistent week', 'consistent weeks', '', '', '', '')} '
+                '(${week.needed} learning days each)',
+            'أكمل ${_more(n, some, '', '', 'أسبوعًا منتظمًا', 'أسبوعين منتظمين', 'أسابيع منتظمة', 'أسبوعًا منتظمًا', feminine: false)} '
+                '(${week.needed} أيام تعلّم في الأسبوع)',
+          );
+        }(),
+      RewardMetric.weeklyCycles => _(
+          'finish a consistent week and its weekly review',
+          'أكمل أسبوعًا منتظمًا مع مراجعته الأسبوعية',
+        ),
+      RewardMetric.dailyMissions => _(
+          'finish ${_more(n, some, 'daily mission', 'daily missions', '', '', '', '')}',
+          'أكمل ${_more(n, some, '', '', 'مهمة يومية', 'مهمتين يوميتين', 'مهام يومية', 'مهمة يومية')}',
+        ),
+      RewardMetric.weeklyReviews => _(
+          'finish ${_more(n, some, 'weekly review', 'weekly reviews', '', '', '', '')}',
+          'أكمل ${_more(n, some, '', '', 'مراجعة أسبوعية', 'مراجعتين أسبوعيتين', 'مراجعات أسبوعية', 'مراجعة أسبوعية')}',
+        ),
+      RewardMetric.filmsCompleted => _(
+          'watch the weekly film and answer its questions',
+          'شاهد فيلم الأسبوع وأجب عن أسئلته',
+        ),
+      RewardMetric.firstActiveWithinDays => _(
+          'take your first word to Active Vocabulary',
+          'أوصل أول كلمة إلى المفردات النشطة',
+        ),
+      null => null,
+    };
+  }
+
+  String sentence(String text) => text.isEmpty
+      ? text
+      : '${text[0].toUpperCase()}${text.substring(1)}.';
+
+  /// "Add 3 more words to unlock your Silver Shield."
+  String milestoneSentence(JourneyMilestone m, String gap) {
+    final name = m.name.of(locale.languageCode);
+    return sentence(switch (m.kind) {
+      MilestoneKind.shield => _(
+          '$gap to unlock your $name',
+          '$gap لتحصل على $name',
+        ),
+      MilestoneKind.avatar => _(
+          '$gap to reach the $name stage',
+          '$gap لتصل إلى مرحلة «$name»',
+        ),
+      MilestoneKind.achievement => _(
+          '$gap to unlock “$name”',
+          '$gap لتحصل على إنجاز «$name»',
+        ),
+    });
+  }
+  String get milestoneManyGaps =>
+      _('Still to do:', 'بقي لك:');
+
+  // ── Celebrations ──
+  String get celebrateFirstTitle => _(
+        'Everything you learned counts',
+        'كل ما تعلّمته محسوب لك',
+      );
+  String get celebrateFirstBody => _(
+        'Your journey starts with what you have already achieved.',
+        'تبدأ رحلتك بما أنجزته حتى الآن.',
+      );
+  String get celebrateShield => _('A new shield!', 'درع جديد!');
+  String get celebrateAvatar => _('Your falcon has grown!', 'كبر صقرك!');
+  String celebrateAvatarBody(String name) =>
+      _('It is now at the $name stage.', 'وصل إلى مرحلة «$name».');
+  String celebrateAchievements(int n) => _(
+        n == 1 ? 'Achievement unlocked!' : '$n achievements unlocked!',
+        switch (n) {
+          1 => 'إنجاز جديد!',
+          2 => 'إنجازان جديدان!',
+          <= 10 => '$n إنجازات جديدة!',
+          _ => '$n إنجازًا جديدًا!',
+        },
+      );
+  String moreAchievements(int n) =>
+      _('and $n more', 'و$n غيرها');
+
+  /// What a screen reader says for the drawing.
+  String avatarLabel(String stage) =>
+      _('Your falcon, $stage stage', 'صقرك في مرحلة $stage');
 
   String get howCounted => _('How is this counted?', 'كيف تُحسب هذه الأرقام؟');
   List<(String, String)> get howCountedItems => [

@@ -29,6 +29,8 @@ public static class EventDictionary
         new("supplemental_reviews", "table", "supplemental_review_sessions + supplemental_review_items", "جولات التدعيم وكل إجابة فيها، منفصلة عن المحاولات الرسمية."),
         new("word_reinforcement_history", "table", "word_reinforcement_history", "كل استخدام لكلمة في التدعيم ومتى يجوز اختيارها من جديد."),
         new("weekly_films", "table", "weekly_films", "فيلم كل أسبوع: كلماته، ما استُخدم منها، ومتى شوهد."),
+        new("user_achievements", "table", "user_achievements + reward_steps", "الإنجازات والدروع ومراحل الشخصية التي وصل إليها كل متعلم ومتى."),
+        new("xp_transactions", "table", "xp_transactions", "كل منحة نقاط وسببها، مرة واحدة لكل سبب (SourceKey)."),
         new("level_changes", "table", "level_changes", "كل تغيير مستوى لكل مهارة: من، إلى، يدويًا أو من النظام."),
         new("activity_events", "table", "activity_events.Type", "تسجيل الدخول والأنشطة العامة لكل مستخدم."),
         new("feedback_messages", "table", "feedback_messages + admin_notes", "ملاحظات المستخدمين وتصنيفها والملاحظات الإدارية الداخلية."),
@@ -100,6 +102,10 @@ public static class EventDictionary
         AnalyticsEventNames.WeeklyFilmCompleted => "الفيلم شوهد إلى نهايته.",
         AnalyticsEventNames.WeeklyFilmReviewStarted => "أسئلة ما بعد الفيلم بدأت.",
         AnalyticsEventNames.WeeklyFilmReviewCompleted => "أسئلة ما بعد الفيلم اكتملت.",
+        // ── المكافآت (ADR-151): نتيجة للتعلم، وليست تعلمًا ──
+        AnalyticsEventNames.AchievementUnlocked => "إنجاز فُتح للمتعلم — مرة واحدة لكل إنجاز (key).",
+        AnalyticsEventNames.ShieldUpgraded => "المتعلم وصل إلى درع جديد (key).",
+        AnalyticsEventNames.AvatarEvolved => "شخصية المتعلم انتقلت إلى مرحلة جديدة (key).",
         _ => n,
     };
 

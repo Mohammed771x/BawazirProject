@@ -4,6 +4,7 @@ using WordOs.Domain.Common;
 using WordOs.Domain.Levels;
 using WordOs.Domain.Missions;
 using WordOs.Domain.Review;
+using WordOs.Domain.Rewards;
 using WordOs.Domain.Sessions;
 using WordOs.Domain.Users;
 using WordOs.Domain.Words;
@@ -136,6 +137,13 @@ public sealed class IntelDataset
     public IReadOnlyList<WordReinforcement> Reinforcements { get; init; } = [];
     public IReadOnlyList<FilmRow> Films { get; init; } = [];
 
+    /// <summary>What learners were given for what they did (ADR-151).</summary>
+    public IReadOnlyList<UserAchievement> Achievements { get; init; } = [];
+    public IReadOnlyList<XpRow> Xp { get; init; } = [];
+    public IReadOnlyList<RewardProfile> RewardProfiles { get; init; } = [];
+
+    public sealed record XpRow(Guid UserId, XpReason Reason, int Points, DateTimeOffset OccurredAt);
+
     /// <summary>A weekly film without its screenplay or its voices.</summary>
     public sealed record FilmRow(
         Guid Id, Guid UserId, FilmStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? OpenedAt,
@@ -211,8 +219,16 @@ public sealed class IntelDataset
             .Select(f => new FilmRow(f.Id, f.UserId, f.Status, f.CreatedAt, f.OpenedAt, f.WatchedAt,
                 f.WordIds.Count, f.UsedWordIds.Count, f.AiTokens, f.AiModel)).ToList();
 
+        var achievements = await db.UserAchievements.AsNoTracking().Where(a => ids.Contains(a.UserId)).ToListAsync(ct);
+        var xp = await db.XpTransactions.AsNoTracking().Where(x => ids.Contains(x.UserId))
+            .Select(x => new XpRow(x.UserId, x.Reason, x.Points, x.OccurredAt)).ToListAsync(ct);
+        var profiles = await db.RewardProfiles.AsNoTracking().Where(p => ids.Contains(p.UserId)).ToListAsync(ct);
+
         return new IntelDataset
         {
+            Achievements = achievements,
+            Xp = xp,
+            RewardProfiles = profiles,
             Missions = missions,
             Rounds = rounds,
             RoundAnswers = answers,

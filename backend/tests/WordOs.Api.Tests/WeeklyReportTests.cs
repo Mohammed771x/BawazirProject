@@ -98,9 +98,10 @@ public class WeeklyReportTests(PostgresFixture fixture) : QaApiBase(fixture)
     {
         Skip.IfNot(Db.IsAvailable, Db.SkipReason);
         var saturday = ReportWeek.LastClosed(Clock.GetUtcNow(), TimeZoneInfo.Utc, DayOfWeek.Friday).Until.AddDays(7);
-        Clock.Advance(saturday.AddHours(9) - Clock.GetUtcNow());
+        // Registered before the clock moves: a token dated ahead of the real time is refused.
         var learner = await RegisterAsync();
         var other = await RegisterAsync();
+        Clock.Advance(saturday.AddHours(9) - Clock.GetUtcNow());
         var word = await AddWordAsync(learner, "river", "نهر");
         var at = Clock.GetUtcNow();
         await using (var db = Db.CreateContext())

@@ -229,6 +229,19 @@ question about a film's story (ADR-145, ADR-146).
 
 `skill_sessions.DailyMissionId` marks a practice passage made for a mission.
 
+### Rewards (ADR-151)
+
+| Table | One row per | Holds |
+|---|---|---|
+| `achievement_definitions` | achievement (`Key`) | category, metric, threshold, words in both languages, XP, active, order, optional dates. 27 seeded; the admin adds and edits, never deletes |
+| `user_achievements` | learner and achievement (unique) | when it was earned, when it was credited |
+| `xp_transactions` | piece of evidence paid for (unique on user + `SourceKey`) | reason, points, points before a campaign, campaign, when it happened |
+| `reward_steps` | learner, track and rank (unique) | each shield and avatar stage reached |
+| `reward_profiles` | learner | total XP, shield and stage now, and up to when celebrations were shown |
+
+The switches, XP values, shields, stages and campaigns are the `rewards` document in
+`product_settings`. Everything cascades with the account.
+
 ### `level_changes`
 `id`, `user_id`, `skill`, `previous_level`, `new_level`, `change_type`, `reason`,
 `sessions_considered`, `accuracy`, `created_at`.
@@ -302,6 +315,9 @@ users ─┬─ user_skill_levels (5)
 8. The Daily Mission writes to its own tables, `weekly_review*` and practice
    `skill_sessions`, and to no row the pipeline, the level engine or archiving reads
    (ADR-145).
+
+9. Rewards read the learning tables and write only to their own five and to
+   `analytics_events`. No word, skill state or due date is reachable from them (ADR-151).
 
 ## Weekly reports (ADR-149)
 

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../core/api/wordos_api.dart';
 import '../core/models/models.dart';
 import 'engine/mock_engine.dart';
+import 'engine/mock_journey.dart';
 import 'engine/mock_progress.dart';
 import 'mock_film.dart';
 
@@ -167,6 +168,13 @@ class MockWordOsApi implements WordOsApi {
   @override
   Future<void> setWeeklyGoal(int days) =>
       _write(() => _user.weeklyGoalDays = days);
+
+  @override
+  Future<Journey> journey() =>
+      _delay(() => mockJourney(_user, mockProgress(_user, engine.now)));
+
+  @override
+  Future<void> journeySeen(String asOf) async {}
 
   @override
   Future<DailyMission> dailyMission() =>

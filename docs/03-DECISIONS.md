@@ -7347,3 +7347,52 @@ learning rules, retries, spaced repetition and weekly snapshots unchanged.
   baselines, weights and alert cutoffs. Startup validates the settings and
   weights must sum to 100. The page receives settings and computed metrics
   from the same request. Historical records retain unknown dimensions.
+
+## ADR-151 — Rewards are worked out from the learning, never reported to it (2026-12-22)
+
+XP, achievements, shields and an avatar, on a page called رحلتي. The brief: reward real
+learning only, let the team switch and price everything, and never touch the lifecycle.
+
+**Worked out, not reported.** No lesson, mission or review calls the reward code. `GET
+/api/journey` reads what the pipeline already records, compares it with what was already
+given, and adds the difference. So a reward cannot delay or fail a lesson, nothing is lost
+when a request dies, and learners from before this existed get their history. The cost is
+that a reward appears when the app next asks, which it does on returning to the main tabs.
+Rejected: granting inside the transaction of each learning change (couples the two), and a
+background job (another thing to run, and slower to appear).
+
+- **Once.** Each grant has a `SourceKey` naming the evidence (`skill:{word}:{skill}`), unique
+  per learner. One lock per learner orders two phones asking together. Deleting a word and
+  adding it again is allowed (ADR-071) and pays nothing the second time.
+- **Never taken back.** An achievement, shield, stage or point stays after a word is deleted
+  or a price changes. Off means hidden and not given: what was earned returns when it is
+  switched on again, with what was earned meanwhile.
+- **What pays.** A word passing an official skill, a word becoming Active, a finished mission,
+  weekly review or film (once a week each), a consistent week, and reaching an achievement,
+  shield or stage. Opening the app and practice pay nothing. Practice does count as a
+  learning day, for the reason in ADR-148.
+- **What is counted.** *Words added* are the ones the learner has now. *Active words* are
+  words that became Active and were not deleted; an archived one still counts. A consistent week has four
+  learning days: one number for everybody, since the learner's own goal can be set to one. A
+  weekly cycle is a consistent week with its review or film questions finished. "First active
+  within 30 days" runs from joining, and disappears once missed.
+- **A shield asks for several things.** The settings refuse one with fewer than two kinds of
+  requirement, or one asking for less than the shield below. Ranks are climbed in order.
+- **Achievements are rows, and the rest is one settings document.** The team adds an
+  achievement from the admin site: any of the fifteen metrics, a number, words and points. A
+  new *metric* needs code. There is no delete, because learners hold them. A row may carry
+  dates, which makes it a limited-time one. An unreadable settings document pauses rewards
+  and never falls back to defaults the Owner had switched off.
+- **The film's reward follows the film.** While `filmEnabled` is off, its achievement and its
+  points are hidden: nobody is shown a goal they cannot reach.
+- **Celebrations wait.** Only on the main tabs, never over a lesson. Points alone are a pill
+  that passes; a badge, shield or stage opens a window. A learner's first sight of the system
+  is one summary, not a queue of eight windows.
+- **One set of badges.** The simple ones on the progress page (ADR-148) are gone from the
+  page and from `GET /progress`. That page was not released.
+- **The avatar is a falcon**, drawn in code like the film's stage: five looks, from the egg to
+  a crown. It moves for a few seconds and then rests, and stays still under reduced motion.
+- **No leaderboard**, as asked.
+
+The point values and shield requirements shipped are a first guess, to be judged on the
+admin page once learners have used it.

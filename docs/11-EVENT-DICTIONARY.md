@@ -178,6 +178,18 @@ Each carries `missionId`.
 A round also opens a `learning_session_started` with `practice: true`, which every learning
 figure leaves out.
 
+### Rewards (ADR-151)
+
+| Event | When | Props |
+|---|---|---|
+| `achievement_unlocked` | an achievement is credited | `key`, `backfill` |
+| `shield_upgraded` | a shield is reached | `key`, `backfill` |
+| `avatar_evolved` | an avatar stage is reached | `key`, `backfill` |
+
+Written by the server, once per learner and key. `backfill` marks what was earned before
+the learner first met the system. They follow learning and are not learning: no skill,
+learning day, streak or session figure reads them.
+
 ## 6. Where each figure comes from
 
 | Figure | Counted from |
@@ -189,6 +201,7 @@ figure leaves out.
 | Words added, passed, failed, activated | `words` and `word_events`, the source of truth. The events are checked against them |
 | Learning days, streaks | an exercise, review or practice completed and answered in, or a film watched to its end. `IntelDataset.LearningDaysOf`, and the learner's own page (ADR-148) |
 | Accuracy, retries | `AnswerFigures`, over `session_items`: the admin site and the learner's page |
+| XP, achievements, shields, avatar | `xp_transactions`, `user_achievements`, `reward_steps`, by when it was earned |
 | Funnels, conversion, drop-off, cohorts | `IntelFunnel` ([`13-LEARNING-FUNNEL.md`](13-LEARNING-FUNNEL.md)) |
 
 The formulas are in `IntelMeasures.cs`. The checks are in

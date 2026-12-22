@@ -1,6 +1,7 @@
 import type {
   DifficultyFilters, DifficultyReport, AiConversation, AiMessage, AttentionGroups, AuditItem, Behavior, ChangeDetail, DayDetail, ChangeInput, ChangeRow, CohortSide, DecisionDetail,
   DecisionInput, DecisionRow, Definitions, FeedbackPage, Filters, FrictionDetail,
+  AchievementInput, RewardSettings, RewardSettingsView, RewardsPage,
   InquirySummary, Investigation, Learning, Meta, MissionSettings, MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session, SkillDetail,
   SystemInfo, EventValidation, FunnelReport, StoppedWord, UserRow, TimelineEvent, User360, UsersList,
 } from './types'
@@ -50,6 +51,11 @@ export interface AdminApi {
   missions(f: Filters): Promise<MissionsPage>
   missionSettings(): Promise<MissionSettingsView>
   saveMissionSettings(s: MissionSettings): Promise<MissionSettingsView>
+  rewards(f: Filters): Promise<RewardsPage>
+  rewardSettings(): Promise<RewardSettingsView>
+  saveRewardSettings(s: RewardSettings): Promise<RewardSettingsView>
+  /** Adds the achievement, or rewrites the one with this key. */
+  saveAchievement(key: string, a: AchievementInput): Promise<void>
   decisions(q?: { status?: string; area?: string; q?: string }): Promise<{ items: DecisionRow[]; counts: { proposed: number; active: number; due: number; closed: number } }>
   decision(id: string): Promise<DecisionDetail>
   proposeDecision(d: DecisionInput): Promise<{ id: string }>
@@ -272,6 +278,12 @@ export class HttpAdminApi implements AdminApi {
   missionSettings = () => this.request<MissionSettingsView>('/admin/intel/missions/settings')
   saveMissionSettings = (s: MissionSettings) =>
     this.request<MissionSettingsView>('/admin/intel/missions/settings', { method: 'PUT', body: JSON.stringify(s) })
+  rewards = (f: Filters) => this.request<RewardsPage>(`/admin/intel/rewards${query({ ...f })}`)
+  rewardSettings = () => this.request<RewardSettingsView>('/admin/intel/rewards/settings')
+  saveRewardSettings = (s: RewardSettings) =>
+    this.request<RewardSettingsView>('/admin/intel/rewards/settings', { method: 'PUT', body: JSON.stringify(s) })
+  saveAchievement = (key: string, a: AchievementInput) =>
+    this.request<void>(`/admin/intel/rewards/achievements/${encodeURIComponent(key)}`, { method: 'PUT', body: JSON.stringify(a) })
   decisions = (q: { status?: string; area?: string; q?: string } = {}) =>
     this.request<{ items: DecisionRow[]; counts: { proposed: number; active: number; due: number; closed: number } }>(`/admin/intel/decisions${query(q)}`)
   decision = (id: string) => this.request<DecisionDetail>(`/admin/intel/decisions/${id}`)

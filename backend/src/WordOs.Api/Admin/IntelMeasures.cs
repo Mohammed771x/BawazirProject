@@ -236,6 +236,7 @@ public static class IntelMeasures
         };
 
         list.AddRange(IntelMissions.Measures);
+        list.AddRange(IntelRewards.Measures);
 
         foreach (var (n, label) in new[] { (1, "D1"), (7, "D7"), (30, "D30") })
         {

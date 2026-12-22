@@ -296,6 +296,14 @@ public static class AnalyticsEventNames
     public const string WeeklyFilmReviewStarted = "weekly_film_review_started";
     public const string WeeklyFilmReviewCompleted = "weekly_film_review_completed";
 
+    // ── Written by the server: rewards (ADR-151) ────────────────────────────
+    //
+    // Consequences of learning, never learning itself: no skill, day, streak
+    // or session figure reads them.
+    public const string AchievementUnlocked = "achievement_unlocked";
+    public const string ShieldUpgraded = "shield_upgraded";
+    public const string AvatarEvolved = "avatar_evolved";
+
     /// <summary>What a phone is allowed to send. Server events are not on it.</summary>
     public static readonly IReadOnlySet<string> ClientNames = new HashSet<string>
     {
@@ -320,6 +328,7 @@ public static class AnalyticsEventNames
         ReinforcementWordReviewed, ReinforcementCompleted,
         WeeklyFilmGenerated, WeeklyFilmViewed, WeeklyFilmCompleted,
         WeeklyFilmReviewStarted, WeeklyFilmReviewCompleted,
+        AchievementUnlocked, ShieldUpgraded, AvatarEvolved,
     };
 
     /// <summary>
@@ -330,6 +339,7 @@ public static class AnalyticsEventNames
     {
         AiCall, RemindersPlanned, DailyMissionGenerated, DailyMissionAbandoned,
         SupplementalReviewAbandoned, ReinforcementWordsSelected, WeeklyFilmGenerated,
+        AchievementUnlocked, ShieldUpgraded, AvatarEvolved,
     };
 
     /// <summary>

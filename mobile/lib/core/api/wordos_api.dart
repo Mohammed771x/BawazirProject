@@ -106,6 +106,14 @@ abstract class WordOsApi {
   /// Days a week this learner means to learn on, 1 to 7.
   Future<void> setWeeklyGoal(int days);
 
+  // ── My WordOS Journey (ADR-151) ───────────────────────────────────────────
+  /// XP, achievements, the shield and the avatar. Reading it is what credits
+  /// them: there is no call that asks for a reward.
+  Future<Journey> journey();
+
+  /// The celebration dated [asOf] has been shown.
+  Future<void> journeySeen(String asOf);
+
   // ── Daily Mission (ADR-145, ADR-146) ──────────────────────────────────────
   /// Today, organised: what is due, or what is worth going over, or the week's
   /// film. Asking twice on one day gives the same mission.

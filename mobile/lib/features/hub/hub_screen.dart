@@ -16,6 +16,7 @@ import '../../core/tour/tour_trigger.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../auth/session_controller.dart';
 import '../film/film_preview_card.dart';
+import '../journey/journey_card.dart';
 import '../mission/daily_mission_card.dart';
 import '../tour/app_tours.dart';
 
@@ -82,6 +83,8 @@ class HubScreen extends ConsumerWidget {
                   ],
                   const DailyMissionCard(),
                   if (ref.watch(filmPreviewProvider)) const FilmPreviewCard(),
+                  const JourneyCard(),
+                  const SizedBox(height: AppSpacing.sm),
                   TourAnchor(
                     id: AppTours.hubToday,
                     child: _DailyProgressCard(progress: data.dailyProgress),

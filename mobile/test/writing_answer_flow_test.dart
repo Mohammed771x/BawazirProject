@@ -18,6 +18,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(FilledButton).first);
     await tester.pumpAndSettle();
+    // The last skill, below the fold since the journey's card (ADR-151).
+    await tester.ensureVisible(find.text('Writing'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Writing'));
     await tester.pumpAndSettle();
   }

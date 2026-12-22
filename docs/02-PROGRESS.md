@@ -14,7 +14,29 @@
 > **The live state of the project.** Update this at the end of every working session.
 > A new session should read `CLAUDE.md` → this file → then start at "Next up".
 
-**Last updated:** 2026-12-21 (skill difficulty analytics — ADR-150)
+**Last updated:** 2026-12-22 (rewards — ADR-151)
+
+> **2026-12-22 — Rewards: XP, achievements, shields and the avatar (ADR-151).**
+> On branch `feature/gamification`, in `.claude/worktrees/gamification`, waiting for the
+> owner's OK. It sits on a copy of the uncommitted progress branch (ADR-148 to ADR-150).
+> - **What it is.** رحلتي in the app, a card on the hub and on تقدمي, celebrations, and an
+>   admin page, المكافآت والإنجازات, with figures, achievements, ranks, switches and values.
+> - **Verified.** API suite 692 passed and 3 skipped (the Wiktionary data), domain 274,
+>   Flutter 750, `flutter analyze` and the admin build. The migration up, down and up on a
+>   copy of `wordos_dev`, with words and skill states unchanged. On the iPhone 17 simulator
+>   against the real API, in Arabic, dark and light: first celebration, page, hub card,
+>   points pill, new badges. In the admin site against the same API: shields off and on, an
+>   achievement off and on, a new one earned at once, a wrong value refused.
+> - **For those simulator checks the learning was written into the copy with SQL**, not done
+>   in a lesson. The API tests do go through real lessons.
+> - **Not tried:** Android, a physical phone, a shield or stage upgrade on a device (tests
+>   and drawings only), English on a device.
+> - **Also fixed.** `WeeklyReportTests` (ADR-149) registered its learners after moving the
+>   clock, so the tokens were dated ahead and refused. The same fix is needed on that branch.
+>
+> **Next:** merge with `claude/student-progress-deca2f` and `feature/smart-notifications`,
+> then the owner applies the migrations with `backend/migrate-neon.sh`, then push, then
+> release the app.
 
 > **2026-12-21 — Task 09, skill difficulty (ADR-150).**
 > Owner and Analyst dashboard at `/admin/difficulty`, with activity and attempt

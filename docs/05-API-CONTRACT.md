@@ -319,14 +319,55 @@ handed one item at a time instead of a fixed list.
   "trends": { "weeks":[{ "weekStart":"2026-12-19", "current":true, "learningDays":2, "wordsActivated":0,
                          "answers":6, "accuracy":null,
                          "skills":[{ "skill":"READING", "wordsJudged":0, "successRate":null }] }],
-              "accuracyReady":true, "countsReady":true, "skillsReady":["READING"] },
-  // key: ACTIVE_WORDS | STREAK | ACTIVITIES | ALL_SKILLS
-  "badges": [{ "key":"STREAK", "value":2, "earned":null, "next":3 }]
+              "accuracyReady":true, "countsReady":true, "skillsReady":["READING"] }
 }
 ```
 
 > Metrics are `ACCURACY`, `LEARNING_DAYS`, `SKILLS_COMPLETED`, `WORDS_ACTIVATED`. The app
 > draws verdicts and never compares anything itself (R1). Definitions: ADR-148.
+
+## My journey: rewards (ADR-151)
+
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/journey` | `Journey`. Credits whatever is new first, so asking twice gives nothing twice |
+| POST | `/journey/seen` | `{asOf}` → 204. The celebration with this `asOf` was shown |
+
+```jsonc
+{
+  "generatedAt": "…", "enabled": true,          // false: everything below is null or empty
+  "totals": { "wordsAdded":46, "activeWords":8, "skillsCompleted":19, "learningDays":5 },
+  "week": { "days":0, "needed":4, "daysLeft":4 },
+  // xp, avatar, shield and achievements are null when switched off.
+  "xp": { "total":1395, "thisWeek":0, "rules":[{ "reason":"SKILL_PASSED", "points":10 }],
+          "recent":[{ "reason":"SKILL_PASSED", "name":null, "count":8, "points":80, "day":"2026-09-29", "campaign":null }] },
+  "shield": { "current":"BRONZE", "next":"SILVER", "progress":0.576,      // avatar has the same shape
+              "ranks":[{ "key":"SILVER", "name":{"ar":"…","en":"…"}, "look":2, "color":"#8E9BAE", "xp":150,
+                         "reached":false, "reachedAt":null,
+                         "requirements":[{ "metric":"WORDS_ADDED", "value":46, "target":20, "met":true }] }] },
+  "achievements": { "unlocked":8, "total":26,
+                    "items":[{ "key":"WORDS_50", "category":"WORD_COLLECTION", "title":{}, "description":{},
+                               "metric":"WORDS_ADDED", "value":46, "target":50, "xp":60, "unlockedAt":null, "endsOn":null }] },
+  // The nearest thing, then the next few. kind: SHIELD | AVATAR | ACHIEVEMENT.
+  "nextMilestone": { "kind":"ACHIEVEMENT", "key":"WORDS_50", "name":{}, "description":{}, "look":0, "color":null,
+                     "category":"WORD_COLLECTION", "xp":60, "share":0.92,
+                     "gaps":[{ "metric":"WORDS_ADDED", "value":46, "target":50, "remaining":4 }] },
+  "upcoming": [],
+  "campaigns": [{ "key":"WINTER", "name":{}, "multiplier":2, "endsOn":"2026-12-31", "reasons":["SKILL_PASSED"] }],
+  // What was credited and not yet shown. first: everything from before the learner met this.
+  "celebration": { "asOf":"…", "first":false, "xp":180, "shield":null, "avatar":null, "achievements":[] }
+}
+```
+
+Metrics: `WORDS_ADDED`, `ACTIVE_WORDS`, `SKILLS_COMPLETED`, `READING_PASSED` … `WRITING_PASSED`,
+`LEARNING_DAYS`, `CONSISTENT_WEEKS`, `WEEKLY_CYCLES`, `DAILY_MISSIONS`, `WEEKLY_REVIEWS`,
+`FILMS_COMPLETED`, `FIRST_ACTIVE_WITHIN_DAYS`. Categories: `WORD_COLLECTION`,
+`ACTIVE_VOCABULARY`, `SKILL_MASTERY`, `CONSISTENCY`, `SPECIAL`. Reasons: `SKILL_PASSED`,
+`WORD_ACTIVATED`, `DAILY_MISSION`, `WEEKLY_REVIEW`, `WEEKLY_FILM`, `CONSISTENT_WEEK`, and
+`ACHIEVEMENT`, `SHIELD`, `AVATAR`, which are priced where they are defined.
+
+> The app draws the numbers and builds the sentence from `gaps`. It never decides that
+> something is earned (R1).
 
 ## Daily Mission (ADR-145, ADR-146)
 
@@ -1246,6 +1287,17 @@ Group counts can overlap where an exercise included several kinds of question.
 sent to the model carries `conversation` (≤ 4 earlier turns of the thread) and
 `priorDecisions` (≤ 8 decisions in the same area or `general`, with status,
 verdict and outcome) — `admin-insight-v2`.
+
+### Rewards (ADR-151)
+
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/admin/intel/rewards` | `RewardsPage`: KPIs, shield and stage counts, XP by reason, every achievement with its holders. Takes the global filters |
+| GET | `/admin/intel/rewards/settings` | `RewardSettingsView`: settings, defaults, `canEdit`, metrics, categories |
+| PUT | `/admin/intel/rewards/settings` | the whole `RewardSettings` → the view. **Owner.** 400 names each refused field. Audited `settings.rewards` |
+| PUT | `/admin/intel/rewards/achievements/{KEY}` | `AchievementInput` → 204. Adds it, or rewrites the one with this key. **Owner.** Audited `achievement.add` / `achievement.edit` |
+
+The shapes are in `admin-web/src/api/types.ts`.
 
 ### Decide → Implement → Measure (ADR-132)
 

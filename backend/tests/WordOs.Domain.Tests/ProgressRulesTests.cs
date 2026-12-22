@@ -4,7 +4,7 @@ using WordOs.Domain.Sessions;
 
 namespace WordOs.Domain.Tests;
 
-/// <summary>Streaks, comparisons, badges and what an accuracy counts (ADR-148).</summary>
+/// <summary>Streaks, comparisons and what an accuracy counts (ADR-148).</summary>
 public class ProgressRulesTests
 {
     private static readonly DateOnly Today = new(2026, 12, 21);
@@ -43,14 +43,6 @@ public class ProgressRulesTests
     {
         var c = WeekComparison.Between("ACCURACY", 1, 0, 0.03, NotEnoughReason.FewAnswers);
         Assert.Equal((ProgressVerdict.NotEnough, (double?)null, (double?)null), (c.Verdict, c.Current, c.Previous));
-    }
-
-    [Fact]
-    public void A_badge_is_the_highest_step_reached_and_the_next_one_waits()
-    {
-        Assert.Equal(new Milestone("X", 0, null, 1), Milestone.Of("X", 0, [10, 1, 25]));
-        Assert.Equal(new Milestone("X", 12, 10, 25), Milestone.Of("X", 12, [10, 1, 25, 10]));
-        Assert.Equal(new Milestone("X", 40, 25, null), Milestone.Of("X", 40, [1, 10, 25]));
     }
 
     // ── What an accuracy counts ──────────────────────────────────────────────

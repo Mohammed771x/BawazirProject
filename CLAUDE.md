@@ -147,6 +147,14 @@ writes to a word. It has no definition of its own: accuracy is `AnswerFigures`, 
 `LearningTime`, a learning day is `IntelDataset.LearningDaysOf`. Change one of them there, so
 the admin site and the learner keep the same figures; a test compares the two.
 
+**Rewards** (ADR-151). Worked out, never reported: `RewardEvidence.cs` reads what the
+pipeline already recorded, and `GET /api/journey` credits the difference. Never call the
+reward code from a lesson, a mission or a review, and never write to a word from it. A new
+achievement is a row added in the admin site, not code. `AchievementSeed.cs` only seeds:
+changing it needs a migration and overwrites the team's edits. In the app,
+`CelebrationHost` in the shell is the only place that celebrates, and `journeyProvider`
+is refreshed there, on purpose, instead of after every write.
+
 ## Conventions
 
 - Match the existing comment density: explain *why* (and cite the rule/document) rather than *what*.

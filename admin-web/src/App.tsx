@@ -17,13 +17,14 @@ import { NotificationsPage } from './pages/NotificationsPage'
 import { OverviewPage } from './pages/OverviewPage'
 import { ProblemsPage } from './pages/ProblemsPage'
 import { RetentionPage } from './pages/RetentionPage'
+import { RewardsPage } from './pages/RewardsPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { SkillDetailPage } from './pages/SkillDetailPage'
 import { User360Page } from './pages/User360Page'
 import { UsersPage } from './pages/UsersPage'
 
 /**
- * Fourteen sections, each with its drill-downs beneath it:
+ * Fifteen sections, each with its drill-downs beneath it:
  * Overview → Analysis → Investigation → User → Event, and then
  * Decide → Implement → Measure (ADR-132).
  */
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="learning" element={<LearningPage />} />
         <Route path="learning/:skill" element={<SkillDetailPage />} />
         <Route path="missions" element={<MissionsPage />} />
+        <Route path="rewards" element={<RewardsPage />} />
         <Route path="behavior" element={<BehaviorPage />} />
         <Route path="behavior/friction/:key" element={<FrictionPage />} />
         <Route path="retention" element={<RetentionPage />} />

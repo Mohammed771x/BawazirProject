@@ -166,6 +166,7 @@ void main() {
 
     final writing = find.text('Writing').first;
     await tester.ensureVisible(writing);
+    await tester.pumpAndSettle();
     await tester.tap(writing);
     await letTourIn(tester);
 

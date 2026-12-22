@@ -1400,6 +1400,623 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                     b.ToTable("weekly_review_items", (string)null);
                 });
 
+            modelBuilder.Entity("WordOs.Domain.Rewards.AchievementDefinition", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("DescriptionAr")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("DescriptionEn")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly?>("EndsOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Metric")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly?>("StartsOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Threshold")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TitleAr")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("TitleEn")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Xp")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("achievement_definitions", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Key = "WORDS_5",
+                            Active = true,
+                            Category = "WordCollection",
+                            DescriptionAr = "أضف 5 كلمات إلى مفرداتك.",
+                            DescriptionEn = "Add 5 words to your vocabulary.",
+                            Metric = "WordsAdded",
+                            SortOrder = 1,
+                            Threshold = 5,
+                            TitleAr = "أول 5 كلمات",
+                            TitleEn = "First 5 Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 10
+                        },
+                        new
+                        {
+                            Key = "WORDS_10",
+                            Active = true,
+                            Category = "WordCollection",
+                            DescriptionAr = "أضف 10 كلمات إلى مفرداتك.",
+                            DescriptionEn = "Add 10 words to your vocabulary.",
+                            Metric = "WordsAdded",
+                            SortOrder = 2,
+                            Threshold = 10,
+                            TitleAr = "10 كلمات",
+                            TitleEn = "10 Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 15
+                        },
+                        new
+                        {
+                            Key = "WORDS_20",
+                            Active = true,
+                            Category = "WordCollection",
+                            DescriptionAr = "أضف 20 كلمة إلى مفرداتك.",
+                            DescriptionEn = "Add 20 words to your vocabulary.",
+                            Metric = "WordsAdded",
+                            SortOrder = 3,
+                            Threshold = 20,
+                            TitleAr = "20 كلمة",
+                            TitleEn = "20 Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 25
+                        },
+                        new
+                        {
+                            Key = "WORDS_30",
+                            Active = true,
+                            Category = "WordCollection",
+                            DescriptionAr = "أضف 30 كلمة إلى مفرداتك.",
+                            DescriptionEn = "Add 30 words to your vocabulary.",
+                            Metric = "WordsAdded",
+                            SortOrder = 4,
+                            Threshold = 30,
+                            TitleAr = "30 كلمة",
+                            TitleEn = "30 Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 35
+                        },
+                        new
+                        {
+                            Key = "WORDS_50",
+                            Active = true,
+                            Category = "WordCollection",
+                            DescriptionAr = "أضف 50 كلمة إلى مفرداتك.",
+                            DescriptionEn = "Add 50 words to your vocabulary.",
+                            Metric = "WordsAdded",
+                            SortOrder = 5,
+                            Threshold = 50,
+                            TitleAr = "50 كلمة",
+                            TitleEn = "50 Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 60
+                        },
+                        new
+                        {
+                            Key = "WORDS_100",
+                            Active = true,
+                            Category = "WordCollection",
+                            DescriptionAr = "أضف 100 كلمة إلى مفرداتك.",
+                            DescriptionEn = "Add 100 words to your vocabulary.",
+                            Metric = "WordsAdded",
+                            SortOrder = 6,
+                            Threshold = 100,
+                            TitleAr = "100 كلمة",
+                            TitleEn = "100 Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 120
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_1",
+                            Active = true,
+                            Category = "ActiveVocabulary",
+                            DescriptionAr = "أوصل كلمة واحدة إلى المفردات النشطة.",
+                            DescriptionEn = "Take one word all the way to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 21,
+                            Threshold = 1,
+                            TitleAr = "أول كلمة نشطة",
+                            TitleEn = "First Active Word",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 30
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_5",
+                            Active = true,
+                            Category = "ActiveVocabulary",
+                            DescriptionAr = "أوصل 5 كلمات إلى المفردات النشطة.",
+                            DescriptionEn = "Take 5 words to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 22,
+                            Threshold = 5,
+                            TitleAr = "5 كلمات نشطة",
+                            TitleEn = "5 Active Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 50
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_10",
+                            Active = true,
+                            Category = "ActiveVocabulary",
+                            DescriptionAr = "أوصل 10 كلمات إلى المفردات النشطة.",
+                            DescriptionEn = "Take 10 words to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 23,
+                            Threshold = 10,
+                            TitleAr = "10 كلمات نشطة",
+                            TitleEn = "10 Active Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 80
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_20",
+                            Active = true,
+                            Category = "ActiveVocabulary",
+                            DescriptionAr = "أوصل 20 كلمة إلى المفردات النشطة.",
+                            DescriptionEn = "Take 20 words to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 24,
+                            Threshold = 20,
+                            TitleAr = "20 كلمة نشطة",
+                            TitleEn = "20 Active Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 120
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_30",
+                            Active = true,
+                            Category = "ActiveVocabulary",
+                            DescriptionAr = "أوصل 30 كلمة إلى المفردات النشطة.",
+                            DescriptionEn = "Take 30 words to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 25,
+                            Threshold = 30,
+                            TitleAr = "30 كلمة نشطة",
+                            TitleEn = "30 Active Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 160
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_50",
+                            Active = true,
+                            Category = "ActiveVocabulary",
+                            DescriptionAr = "أوصل 50 كلمة إلى المفردات النشطة.",
+                            DescriptionEn = "Take 50 words to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 26,
+                            Threshold = 50,
+                            TitleAr = "50 كلمة نشطة",
+                            TitleEn = "50 Active Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 250
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_100",
+                            Active = true,
+                            Category = "ActiveVocabulary",
+                            DescriptionAr = "أوصل 100 كلمة إلى المفردات النشطة.",
+                            DescriptionEn = "Take 100 words to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 27,
+                            Threshold = 100,
+                            TitleAr = "100 كلمة نشطة",
+                            TitleEn = "100 Active Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 500
+                        },
+                        new
+                        {
+                            Key = "READING_MASTER",
+                            Active = true,
+                            Category = "SkillMastery",
+                            DescriptionAr = "اجتز مهارة القراءة في 20 كلمة.",
+                            DescriptionEn = "Pass Reading with 20 words.",
+                            Metric = "ReadingPassed",
+                            SortOrder = 41,
+                            Threshold = 20,
+                            TitleAr = "متقن القراءة",
+                            TitleEn = "Reading Master",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 100
+                        },
+                        new
+                        {
+                            Key = "LISTENING_MASTER",
+                            Active = true,
+                            Category = "SkillMastery",
+                            DescriptionAr = "اجتز مهارة الاستماع في 20 كلمة.",
+                            DescriptionEn = "Pass Listening with 20 words.",
+                            Metric = "ListeningPassed",
+                            SortOrder = 42,
+                            Threshold = 20,
+                            TitleAr = "متقن الاستماع",
+                            TitleEn = "Listening Master",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 100
+                        },
+                        new
+                        {
+                            Key = "SPEAKING_MASTER",
+                            Active = true,
+                            Category = "SkillMastery",
+                            DescriptionAr = "اجتز مهارة التحدّث في 20 كلمة.",
+                            DescriptionEn = "Pass Speaking with 20 words.",
+                            Metric = "SpeakingPassed",
+                            SortOrder = 43,
+                            Threshold = 20,
+                            TitleAr = "متقن التحدّث",
+                            TitleEn = "Speaking Master",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 100
+                        },
+                        new
+                        {
+                            Key = "SPELLING_MASTER",
+                            Active = true,
+                            Category = "SkillMastery",
+                            DescriptionAr = "اجتز مهارة الإملاء في 20 كلمة.",
+                            DescriptionEn = "Pass Spelling with 20 words.",
+                            Metric = "SpellingPassed",
+                            SortOrder = 44,
+                            Threshold = 20,
+                            TitleAr = "متقن الإملاء",
+                            TitleEn = "Spelling Master",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 100
+                        },
+                        new
+                        {
+                            Key = "WRITING_MASTER",
+                            Active = true,
+                            Category = "SkillMastery",
+                            DescriptionAr = "اجتز مهارة الكتابة في 20 كلمة.",
+                            DescriptionEn = "Pass Writing with 20 words.",
+                            Metric = "WritingPassed",
+                            SortOrder = 45,
+                            Threshold = 20,
+                            TitleAr = "متقن الكتابة",
+                            TitleEn = "Writing Master",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 100
+                        },
+                        new
+                        {
+                            Key = "DAYS_5",
+                            Active = true,
+                            Category = "Consistency",
+                            DescriptionAr = "أكمل نشاطًا تعليميًا في 5 أيام مختلفة.",
+                            DescriptionEn = "Finish a learning activity on 5 different days.",
+                            Metric = "LearningDays",
+                            SortOrder = 61,
+                            Threshold = 5,
+                            TitleAr = "5 أيام تعلّم",
+                            TitleEn = "5 Learning Days",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 30
+                        },
+                        new
+                        {
+                            Key = "DAYS_10",
+                            Active = true,
+                            Category = "Consistency",
+                            DescriptionAr = "أكمل نشاطًا تعليميًا في 10 أيام مختلفة.",
+                            DescriptionEn = "Finish a learning activity on 10 different days.",
+                            Metric = "LearningDays",
+                            SortOrder = 62,
+                            Threshold = 10,
+                            TitleAr = "10 أيام تعلّم",
+                            TitleEn = "10 Learning Days",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 60
+                        },
+                        new
+                        {
+                            Key = "DAYS_30",
+                            Active = true,
+                            Category = "Consistency",
+                            DescriptionAr = "أكمل نشاطًا تعليميًا في 30 يومًا مختلفًا.",
+                            DescriptionEn = "Finish a learning activity on 30 different days.",
+                            Metric = "LearningDays",
+                            SortOrder = 63,
+                            Threshold = 30,
+                            TitleAr = "30 يوم تعلّم",
+                            TitleEn = "30 Learning Days",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 200
+                        },
+                        new
+                        {
+                            Key = "WEEK_CONSISTENT",
+                            Active = true,
+                            Category = "Consistency",
+                            DescriptionAr = "تعلّم في معظم أيام أسبوع واحد.",
+                            DescriptionEn = "Learn on most days of one week.",
+                            Metric = "ConsistentWeeks",
+                            SortOrder = 64,
+                            Threshold = 1,
+                            TitleAr = "أسبوع منتظم",
+                            TitleEn = "Consistent Week",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 50
+                        },
+                        new
+                        {
+                            Key = "FIRST_ACTIVE_30_DAYS",
+                            Active = true,
+                            Category = "Special",
+                            DescriptionAr = "أوصل أول كلمة إلى المفردات النشطة خلال 30 يومًا من انضمامك.",
+                            DescriptionEn = "Activate your first word within 30 days of joining.",
+                            Metric = "FirstActiveWithinDays",
+                            SortOrder = 81,
+                            Threshold = 30,
+                            TitleAr = "انطلاقة سريعة",
+                            TitleEn = "Fast Start",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 100
+                        },
+                        new
+                        {
+                            Key = "FIRST_FILM",
+                            Active = true,
+                            Category = "Special",
+                            DescriptionAr = "شاهد فيلم كلماتك وأجب عن أسئلته.",
+                            DescriptionEn = "Watch the film of your words and answer its questions.",
+                            Metric = "FilmsCompleted",
+                            SortOrder = 82,
+                            Threshold = 1,
+                            TitleAr = "أول فيلم أسبوعي",
+                            TitleEn = "First Weekly Film",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 50
+                        },
+                        new
+                        {
+                            Key = "FIRST_WEEKLY_CYCLE",
+                            Active = true,
+                            Category = "Special",
+                            DescriptionAr = "أكمل أسبوعًا منتظمًا واختمه بالمراجعة الأسبوعية.",
+                            DescriptionEn = "Finish a consistent week and close it with the weekly review.",
+                            Metric = "WeeklyCycles",
+                            SortOrder = 83,
+                            Threshold = 1,
+                            TitleAr = "أول دورة أسبوعية",
+                            TitleEn = "First Weekly Cycle",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 60
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_250",
+                            Active = true,
+                            Category = "Special",
+                            DescriptionAr = "أوصل 250 كلمة إلى المفردات النشطة.",
+                            DescriptionEn = "Take 250 words to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 84,
+                            Threshold = 250,
+                            TitleAr = "250 كلمة نشطة",
+                            TitleEn = "250 Active Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 1000
+                        },
+                        new
+                        {
+                            Key = "ACTIVE_500",
+                            Active = true,
+                            Category = "Special",
+                            DescriptionAr = "أوصل 500 كلمة إلى المفردات النشطة.",
+                            DescriptionEn = "Take 500 words to Active Vocabulary.",
+                            Metric = "ActiveWords",
+                            SortOrder = 85,
+                            Threshold = 500,
+                            TitleAr = "500 كلمة نشطة",
+                            TitleEn = "500 Active Words",
+                            UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 22, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            Xp = 2000
+                        });
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Rewards.RewardProfile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("AvatarReachedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AvatarStage")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset?>("CelebratedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Shield")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset?>("ShieldReachedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("TotalXp")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("reward_profiles", (string)null);
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Rewards.RewardStep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RankKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("ReachedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Track")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Track", "RankKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reward_steps_once");
+
+                    b.ToTable("reward_steps", (string)null);
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Rewards.UserAchievement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AchievementKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("UnlockedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AchievementKey");
+
+                    b.HasIndex("UserId", "AchievementKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_user_achievements_once");
+
+                    b.ToTable("user_achievements", (string)null);
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Rewards.XpTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("BasePoints")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Campaign")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("SourceKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SourceKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_xp_transactions_once");
+
+                    b.ToTable("xp_transactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_xp_transactions_points", "\"Points\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("WordOs.Domain.Sessions.SessionItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2293,6 +2910,48 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("WordId")
                         .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Rewards.RewardProfile", b =>
+                {
+                    b.HasOne("WordOs.Domain.Users.User", null)
+                        .WithOne()
+                        .HasForeignKey("WordOs.Domain.Rewards.RewardProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Rewards.RewardStep", b =>
+                {
+                    b.HasOne("WordOs.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Rewards.UserAchievement", b =>
+                {
+                    b.HasOne("WordOs.Domain.Rewards.AchievementDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("AchievementKey")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("WordOs.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Rewards.XpTransaction", b =>
+                {
+                    b.HasOne("WordOs.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("WordOs.Domain.Sessions.SessionItem", b =>

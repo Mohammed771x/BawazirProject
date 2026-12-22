@@ -23,8 +23,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(FilledButton).first);
     await tester.pumpAndSettle();
-    await tester
-        .tap(find.text(locale.languageCode == 'ar' ? 'الكتابة' : 'Writing'));
+    // The last skill, below the fold since the journey's card (ADR-151).
+    final writing =
+        find.text(locale.languageCode == 'ar' ? 'الكتابة' : 'Writing');
+    await tester.ensureVisible(writing);
+    await tester.pumpAndSettle();
+    await tester.tap(writing);
     await tester.pumpAndSettle();
   }
 

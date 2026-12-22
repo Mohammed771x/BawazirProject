@@ -217,14 +217,6 @@ Map<String, dynamic> _json({
     'countsReady': ready,
     'skillsReady': ready ? ['READING', 'LISTENING'] : const <String>[],
   },
-  'badges': [
-    {'key': 'ACTIVE_WORDS', 'value': 52, 'earned': 50, 'next': 100},
-    {'key': 'STREAK', 'value': 9, 'earned': 7, 'next': 14},
-    {'key': 'ACTIVITIES', 'value': 61, 'earned': 50, 'next': 100},
-    {'key': 'ALL_SKILLS', 'value': 3, 'earned': null, 'next': 5},
-    // From a server newer than this build: skipped, not drawn as a blank.
-    {'key': 'MOON_LANDING', 'value': 1, 'earned': 1, 'next': null},
-  ],
 };
 
 /// The learner's own progress (ADR-148).
@@ -294,8 +286,8 @@ void main() {
     expect(find.textContaining('61 exercises over 33 days'), findsOneWidget);
 
     expect(find.byType(ProgressLine), findsNWidgets(2));
-    expect(find.textContaining('50 active words · Earned'), findsOneWidget);
-    expect(find.text('All five skills: 3 of 5'), findsOneWidget);
+    // Achievements have one page, and this leads to it (ADR-151).
+    expect(find.text(en.journeyTitle), findsOneWidget);
     // Nothing on the tab adds a word: that button belongs to the first two.
     expect(find.byType(FloatingActionButton), findsNothing);
   });

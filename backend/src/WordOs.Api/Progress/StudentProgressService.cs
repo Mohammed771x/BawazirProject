@@ -41,21 +41,11 @@ public sealed class StudentProgressOptions
     /// <summary>An accuracy that moved by no more than this has not moved.</summary>
     public double FlatAccuracy { get; init; } = 0.03;
 
-    // Null rather than a default list: configuration adds to a list it finds,
-    // and a setting that can only lengthen the ladder is not a setting.
-    public int[]? ActiveWordSteps { get; init; }
-    public int[]? StreakSteps { get; init; }
-    public int[]? ActivitySteps { get; init; }
-
     /// <summary>Minutes an idle learner's history is kept in memory.</summary>
     public int CacheMinutes { get; init; } = 20;
 
     /// <summary>Most rows of history kept in memory, over every learner.</summary>
     public int CacheRows { get; init; } = 200_000;
-
-    public IReadOnlyList<int> ActiveWordLadder => ActiveWordSteps ?? [1, 10, 25, 50, 100, 250, 500];
-    public IReadOnlyList<int> StreakLadder => StreakSteps ?? [3, 7, 14, 30, 60, 100];
-    public IReadOnlyList<int> ActivityLadder => ActivitySteps ?? [1, 10, 50, 100, 250, 500];
 }
 
 /// <summary>One learner's history as the page needs it, and the stamp it was read at.</summary>
@@ -245,18 +235,7 @@ public sealed class StudentProgressService(
                 learningDays, target, GoalChosen: user.WeeklyGoalDays is not null, GoalMet: learningDays >= target),
             Journey: Journey(added, active, archived, skills),
             Comparison: Compare(history, week, now, user.CreatedAt),
-            Trends: Trends(history, weekDay, config.ReportingDay(user.CreatedAt)),
-            Badges:
-            [
-                // Out of the history, deleted words included, so that no badge
-                // is ever taken back.
-                Milestone.Of("ACTIVE_WORDS", history.Activations.Count, Options.ActiveWordLadder),
-                Milestone.Of("STREAK", streak.Longest, Options.StreakLadder),
-                Milestone.Of("ACTIVITIES", sessions, Options.ActivityLadder),
-                Milestone.Of("ALL_SKILLS",
-                    config.SkillsOrder.Count(s => history.Decisions.Any(d => d.Skill == s && d.Passed)),
-                    [config.SkillsOrder.Count]),
-            ]);
+            Trends: Trends(history, weekDay, config.ReportingDay(user.CreatedAt)));
     }
 
     /// <summary>
@@ -351,7 +330,8 @@ public sealed class StudentProgressService(
         AnalyticsEventNames.LearningSessionEnded, AnalyticsEventNames.WeeklyFilmCompleted, AnalyticsEventNames.ScreenLeft,
     ];
 
-    private async Task<ProgressHistory> HistoryAsync(Guid userId, CancellationToken ct)
+    /// <summary>What the learner has done. The reward system reads it too (ADR-151), so a learning day is one thing.</summary>
+    internal async Task<ProgressHistory> HistoryAsync(Guid userId, CancellationToken ct)
     {
         var events = await db.AnalyticsEvents.AsNoTracking()
             .Where(e => e.UserId == userId && StampedEvents.Contains(e.Name))

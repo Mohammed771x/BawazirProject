@@ -19,6 +19,7 @@ import '../features/developer/developer_words_screen.dart';
 import '../features/film/weekly_film_screen.dart';
 import '../features/hub/app_shell.dart';
 import '../features/hub/hub_screen.dart';
+import '../features/journey/journey_screen.dart';
 import '../features/mission/daily_mission_screen.dart';
 import '../features/onboarding/interests_screen.dart';
 import '../features/onboarding/placement_screen.dart';
@@ -47,6 +48,7 @@ class Routes {
   static const hub = '/hub';
   static const vocabulary = '/vocabulary';
   static const progress = '/progress';
+  static const journey = '/journey';
   static const reports = '/weekly-reports';
   static String report(String id) => '$reports/$id';
   static const settings = '/settings';
@@ -220,6 +222,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: Routes.journey,
+        parentNavigatorKey: _rootKey,
+        builder: (_, _) => const JourneyScreen(),
       ),
       GoRoute(
         path: Routes.reports,

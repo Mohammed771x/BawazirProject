@@ -150,13 +150,6 @@ StudentProgress mockProgress(MockUser user, DateTime now) {
         }(),
   ];
 
-  Milestone badge(BadgeKind kind, int value, List<int> steps) => Milestone(
-    kind: kind,
-    value: value,
-    earned: steps.where((s) => s <= value).lastOrNull,
-    next: steps.where((s) => s > value).firstOrNull,
-  );
-
   return StudentProgress(
     vocabulary: VocabularyProgress(
       added: words.length,
@@ -226,18 +219,5 @@ StudentProgress mockProgress(MockUser user, DateTime now) {
           if (weeks.where((w) => w.skillSuccess[s] != null).length >= 2) s,
       ],
     ),
-    badges: [
-      badge(BadgeKind.activeWords, active + archived, [1, 10, 25, 50, 100]),
-      badge(BadgeKind.streak, longest, [3, 7, 14, 30]),
-      badge(BadgeKind.activities, sessions.length, [1, 10, 50, 100]),
-      badge(
-        BadgeKind.allSkills,
-        {
-          for (final j in judged)
-            if (j.passed) j.skill,
-        }.length,
-        [5],
-      ),
-    ],
   );
 }

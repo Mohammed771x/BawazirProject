@@ -7,6 +7,7 @@ using WordOs.Domain.Missions;
 using WordOs.Domain.Placement;
 using WordOs.Domain.Review;
 using WordOs.Domain.Progress;
+using WordOs.Domain.Rewards;
 using WordOs.Domain.Sessions;
 using WordOs.Domain.Users;
 using WordOs.Domain.Words;
@@ -139,6 +140,17 @@ public class WordOsDbContext(
 
     /// <summary>Settings the Owner edits in the admin site, over the deployed ones.</summary>
     public DbSet<ProductSetting> ProductSettings => Set<ProductSetting>();
+
+    // ── Rewards (ADR-151). Beside the pipeline: nothing in it reads them. ──
+    public DbSet<AchievementDefinition> AchievementDefinitions => Set<AchievementDefinition>();
+
+    public DbSet<UserAchievement> UserAchievements => Set<UserAchievement>();
+
+    public DbSet<XpTransaction> XpTransactions => Set<XpTransaction>();
+
+    public DbSet<RewardStep> RewardSteps => Set<RewardStep>();
+
+    public DbSet<RewardProfile> RewardProfiles => Set<RewardProfile>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -736,6 +748,67 @@ public class WordOsDbContext(
         // Beside the pipeline, never inside it: no table here is read by
         // eligibility, progression or archiving, and no column was added to
         // `words` or `word_skill_states` to hold any of this.
+        b.Entity<AchievementDefinition>(e =>
+        {
+            e.ToTable("achievement_definitions");
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasMaxLength(40);
+            e.Property(x => x.Category).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.Metric).HasConversion<string>().HasMaxLength(32);
+            e.Property(x => x.TitleAr).HasMaxLength(80);
+            e.Property(x => x.TitleEn).HasMaxLength(80);
+            e.Property(x => x.DescriptionAr).HasMaxLength(200);
+            e.Property(x => x.DescriptionEn).HasMaxLength(200);
+            e.HasData(AchievementSeed.Rows);
+        });
+
+        // The three unique indexes below are the promise that nothing is given
+        // twice. The service looks first, so a learner never meets them.
+        b.Entity<UserAchievement>(e =>
+        {
+            e.ToTable("user_achievements");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AchievementKey).HasMaxLength(40);
+            e.HasIndex(x => new { x.UserId, x.AchievementKey }).IsUnique()
+                .HasDatabaseName("ix_user_achievements_once");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<AchievementDefinition>().WithMany()
+                .HasForeignKey(x => x.AchievementKey).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        b.Entity<XpTransaction>(e =>
+        {
+            e.ToTable("xp_transactions", t => t.HasCheckConstraint("CK_xp_transactions_points", "\"Points\" > 0"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Reason).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.SourceKey).HasMaxLength(100);
+            e.Property(x => x.Campaign).HasMaxLength(40);
+            e.HasIndex(x => new { x.UserId, x.SourceKey }).IsUnique()
+                .HasDatabaseName("ix_xp_transactions_once");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<RewardStep>(e =>
+        {
+            e.ToTable("reward_steps");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Track).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.RankKey).HasMaxLength(40);
+            e.HasIndex(x => new { x.UserId, x.Track, x.RankKey }).IsUnique()
+                .HasDatabaseName("ix_reward_steps_once");
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<RewardProfile>(e =>
+        {
+            e.ToTable("reward_profiles");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.UserId).ValueGeneratedNever();
+            e.Property(x => x.Shield).HasMaxLength(40);
+            e.Property(x => x.AvatarStage).HasMaxLength(40);
+            e.HasOne<User>().WithOne().HasForeignKey<RewardProfile>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<DailyMission>(e =>
         {
             e.ToTable("daily_missions");

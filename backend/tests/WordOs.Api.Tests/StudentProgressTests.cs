@@ -14,30 +14,9 @@ namespace WordOs.Api.Tests;
 /// the real API, and figures worked out by hand from what was played.
 /// </summary>
 [Collection(PostgresCollection.Name)]
-public class StudentProgressTests(PostgresFixture db) : QaApiBase(db)
+public class StudentProgressTests(PostgresFixture db) : PlayingApiBase(db)
 {
     // ── Helpers ──────────────────────────────────────────────────────────────
-
-    /// <summary>Forward to this weekday, mid-morning in Riyadh.</summary>
-    private void GoTo(DayOfWeek day)
-    {
-        var offset = TimeSpan.FromHours(3);
-        var now = Clock.GetUtcNow().ToOffset(offset);
-        var at = new DateTimeOffset(now.Date.AddHours(10), offset);
-        while (at <= now || at.DayOfWeek != day) at = at.AddDays(1);
-        Clock.Advance(at - now);
-    }
-
-    private async Task<List<Guid>> AddWordsAsync(Learner l, int count)
-    {
-        var ids = new List<Guid>();
-        for (var i = 0; i < count; i++)
-        {
-            ids.Add(await AddWordAsync(l, $"w{Guid.NewGuid():N}"[..9], $"معنى {Guid.NewGuid():N}"[..14]));
-            Clock.Advance(TimeSpan.FromSeconds(1));
-        }
-        return ids;
-    }
 
     private static async Task<JsonElement> ProgressAsync(Learner l)
     {
@@ -55,45 +34,6 @@ public class StudentProgressTests(PostgresFixture db) : QaApiBase(db)
 
     private static JsonElement Metric(JsonElement page, string metric) =>
         page.GetProperty("comparison").EnumerateArray().Single(s => s.GetProperty("metric").GetString() == metric);
-
-    /// <summary>Starts an exercise, answers it and finishes it. Every skill but Speaking.</summary>
-    private async Task PlayAsync(Learner l, string skill, bool right, bool finish = true, int? only = null, TimeSpan? taking = null,
-        bool practice = false)
-    {
-        var session = await JsonAsync(await l.Client.PostAsync($"/api/sessions/{skill}/start{(practice ? "?practice=true" : "")}", null));
-        var id = session.GetProperty("id").GetGuid();
-        Dictionary<Guid, string> key;
-        await using (var c = Db.CreateContext())
-            key = await c.SessionItems.Where(i => i.SessionId == id).ToDictionaryAsync(i => i.Id, i => i.CorrectAnswer);
-
-        Guid? next = session.GetProperty("progress").GetProperty("nextItemId").GetGuid();
-        for (var given = 0; next is { } item && given < (only ?? 200); given++)
-        {
-            var writing = skill == "writing";
-            var reply = await l.Client.PostAsJsonAsync($"/api/sessions/{id}/{(writing ? "writing" : "answer")}", new
-            {
-                itemId = item,
-                answer = writing ? $"Yesterday I saw {(right ? key[item] : "nothing")} near my house." : right ? key[item] : "definitely not this",
-            });
-            Assert.True(reply.IsSuccessStatusCode, await reply.Content.ReadAsStringAsync());
-            var after = (await JsonAsync(reply)).GetProperty("progress").GetProperty("nextItemId");
-            next = after.ValueKind == JsonValueKind.Null ? null : after.GetGuid();
-        }
-        if (taking is { } t) Clock.Advance(t);
-        if (finish) (await l.Client.PostAsync($"/api/sessions/{id}/complete", null)).EnsureSuccessStatusCode();
-    }
-
-    /// <summary>Says each word once and ends the conversation.</summary>
-    private async Task SpeakAsync(Learner l)
-    {
-        var session = await JsonAsync(await l.Client.PostAsync("/api/sessions/speaking/start", null));
-        var id = session.GetProperty("id").GetGuid();
-        var words = session.GetProperty("targetWords").EnumerateArray().Select(w => w.GetProperty("text").GetString());
-        var said = await l.Client.PostAsJsonAsync($"/api/sessions/{id}/speaking/turn",
-            new { transcript = $"I really like {string.Join(" and ", words)} every day." });
-        Assert.True(said.IsSuccessStatusCode, await said.Content.ReadAsStringAsync());
-        (await l.Client.PostAsync($"/api/sessions/{id}/complete", null)).EnsureSuccessStatusCode();
-    }
 
     // ── A new learner ────────────────────────────────────────────────────────
 
@@ -117,7 +57,6 @@ public class StudentProgressTests(PostgresFixture db) : QaApiBase(db)
         Assert.Equal((0, 0, 0, 4), (Int(c, "currentStreak"), Int(c, "longestStreak"), Int(c, "learningDaysThisWeek"), Int(c, "goalDays")));
         Assert.False(c.GetProperty("goalMet").GetBoolean());
         Assert.All(page.GetProperty("comparison").EnumerateArray(), x => Assert.Equal("NOT_ENOUGH", x.GetProperty("verdict").GetString()));
-        Assert.All(page.GetProperty("badges").EnumerateArray(), b => Assert.Null(Num(b, "earned")));
         Assert.Single(page.GetProperty("trends").GetProperty("weeks").EnumerateArray());
         Assert.False(page.GetProperty("trends").GetProperty("countsReady").GetBoolean());
     }
@@ -220,8 +159,6 @@ public class StudentProgressTests(PostgresFixture db) : QaApiBase(db)
         Assert.Equal(7, Int(page.GetProperty("totals"), "learningDays"));
         Assert.Equal([2, 0, 0, 0, 0, 0, 0, 2],
             page.GetProperty("journey").EnumerateArray().Select((s, i) => i is 0 or 7 ? Int(s, "passed") - (i == 0 ? 1 : 0) : 0));
-        var all = page.GetProperty("badges").EnumerateArray().Single(b => b.GetProperty("key").GetString() == "ALL_SKILLS");
-        Assert.Equal(5, Int(all, "earned"));
 
         // ── The admin area, asked about this learner over all time ───────────
         await using var context = Db.CreateContext();

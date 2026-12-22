@@ -8,6 +8,7 @@ export 'analytics.dart';
 export 'enums.dart';
 export 'film.dart';
 export 'hub.dart';
+export 'journey.dart';
 export 'mission.dart';
 export 'placement.dart';
 export 'progress.dart';

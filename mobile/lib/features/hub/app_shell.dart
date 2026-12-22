@@ -6,6 +6,7 @@ import '../../app/router.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_tokens.dart';
 import '../../core/tour/tour.dart';
+import '../journey/celebration.dart';
 import '../tour/app_tours.dart';
 
 /// Bottom-navigation shell: Skills Hub · Vocabulary · Progress · Settings, with Add Word
@@ -20,7 +21,7 @@ class AppShell extends ConsumerWidget {
     final s = ref.watch(stringsProvider);
 
     return Scaffold(
-      body: shell,
+      body: CelebrationHost(child: shell),
       // On the two tabs about words, and on neither of the others.
       floatingActionButton: shell.currentIndex >= 2
           ? null

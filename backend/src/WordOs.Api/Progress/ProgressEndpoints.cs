@@ -58,11 +58,11 @@ public sealed record ProgressTrends(
 public sealed record StudentProgress(
     DateTimeOffset GeneratedAt, string Today, VocabularyProgress Vocabulary, IReadOnlyList<SkillProgress> Skills,
     WeekProgress Week, ProgressTotals Totals, Consistency Consistency, IReadOnlyList<JourneyStage> Journey,
-    IReadOnlyList<WeekComparison> Comparison, ProgressTrends Trends, IReadOnlyList<Milestone> Badges)
+    IReadOnlyList<WeekComparison> Comparison, ProgressTrends Trends)
 {
     public object ToWire() => new
     {
-        GeneratedAt, Today, Vocabulary, Skills, Week, Totals, Consistency, Journey, Trends, Badges,
+        GeneratedAt, Today, Vocabulary, Skills, Week, Totals, Consistency, Journey, Trends,
         Comparison = Comparison.Select(c => new
         {
             c.Metric, c.Current, c.Previous, Verdict = c.Verdict.ToWire(), Reason = c.Reason?.ToWire(),
