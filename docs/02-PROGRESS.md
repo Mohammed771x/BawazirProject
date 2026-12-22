@@ -41,6 +41,8 @@
 > - **Devices.** Android emulator: 1.4.0 upgraded in place, and a fresh install. iPhone 17
 >   simulator. On both, one new learner went from registration through the five skills to an
 >   Active word with the real models (`five_skills_test`).
+>   On Android the 20:00 reminder arrived with the app closed, and a tap opened its exercise.
+>   The release APK builds and calls the production address.
 > - **Fixed in the merge:** Settings offered notifications about the weekly film while the film
 >   is off (the server now says `weeklyFilmAvailable`); the weekly report showed a green "+0" when no word had become
 >   Active; and the device test tapped a tile hidden under the tab bar, now the hub is longer.
