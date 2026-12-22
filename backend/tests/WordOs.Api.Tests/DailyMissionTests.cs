@@ -689,6 +689,10 @@ public class DailyMissionTests(PostgresFixture db) : QaApiBase(db)
             Assert.Equal("CORE_SKILL_DUTIES", Str(mission, "kind"));
             Assert.False(mission.GetProperty("isRestDay").GetBoolean());
             Assert.Equal(0, Root!.Film.Calls);
+
+            // Nor is the learner asked whether to be told about it (ADR-147).
+            var choices = await JsonAsync(await l.Client.GetAsync("/api/notifications/preferences"));
+            Assert.False(choices.GetProperty("weeklyFilmAvailable").GetBoolean());
         }
         finally
         {

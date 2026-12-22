@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -193,6 +195,7 @@ void main() {
     expect((p.time, p.film, p.skill, p.hours[PreferredTime.afternoon]),
         (PreferredTime.afternoon, false, true, 15));
     expect(p.toJson()['quietHoursStart'], '23:30');
+    expect(p.filmAvailable, isFalse);
 
     final n = PlannedNotification.fromJson(const {
       'id': 'x', 'title': 't', 'body': 'b', 'deepLink': '/mission',
@@ -305,6 +308,19 @@ void main() {
     expect(phone.scheduled, isEmpty);
     expect(find.text('Quiet hours'), findsNothing,
         reason: 'nothing to set the hours of');
+  });
+
+  testWidgets('the film is a choice only while there is a film', (tester) async {
+    await bootAndSignIn(tester);
+    final server = ProviderScope.containerOf(
+            tester.element(find.byType(MaterialApp)))
+        .read(wordOsApiProvider);
+    unawaited(server.saveNotificationPreferences(
+        const NotificationPreferences(filmAvailable: false)));
+    await tester.pumpAndSettle();
+    await openCard(tester);
+    expect(find.text('My daily mission'), findsOneWidget);
+    expect(find.text('The weekly film'), findsNothing);
   });
 
   testWidgets('a phone that refuses is said to be refusing', (tester) async {

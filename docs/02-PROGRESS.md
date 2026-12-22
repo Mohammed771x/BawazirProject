@@ -25,7 +25,7 @@
 >   `Gamification`. All additive. Up, down and up on a copy of `wordos_dev`: users, words,
 >   skill states, sessions and events unchanged.
 > - **Tests on the merged code.** Domain 314; API 715 passed, 3 skipped (the Wiktionary
->   data); Flutter 749; AI service; `flutter analyze`; admin build.
+>   data); Flutter 750; AI service; `flutter analyze`; admin build.
 > - **What changes for what was already there.** The same database read by the deployed code
 >   and by this one gives the same admin figures, except: overall accuracy falls, most in
 >   Reading and Listening, because closed questions are no longer counted as right (ADR-148);
@@ -41,7 +41,8 @@
 > - **Devices.** Android emulator: 1.4.0 upgraded in place, and a fresh install. iPhone 17
 >   simulator. On both, one new learner went from registration through the five skills to an
 >   Active word with the real models (`five_skills_test`).
-> - **Fixed in the merge:** the weekly report showed a green "+0" when no word had become
+> - **Fixed in the merge:** Settings offered notifications about the weekly film while the film
+>   is off (the server now says `weeklyFilmAvailable`); the weekly report showed a green "+0" when no word had become
 >   Active; and the device test tapped a tile hidden under the tab bar, now the hub is longer.
 > - **Not tried:** a physical phone, Android 13–15, production.
 >

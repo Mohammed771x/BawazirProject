@@ -799,7 +799,8 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard> {
             toggle(s.notifySkill, p.skill, (v) => p.copyWith(skill: v)),
             toggle(s.notifyMission, p.mission, (v) => p.copyWith(mission: v)),
             toggle(s.notifyReview, p.review, (v) => p.copyWith(review: v)),
-            toggle(s.notifyFilm, p.film, (v) => p.copyWith(film: v)),
+            if (p.filmAvailable)
+              toggle(s.notifyFilm, p.film, (v) => p.copyWith(film: v)),
             toggle(s.notifyProgress, p.progress, (v) => p.copyWith(progress: v)),
           ],
         ],

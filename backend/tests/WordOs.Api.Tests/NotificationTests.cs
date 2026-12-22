@@ -203,6 +203,7 @@ public class NotificationTests(PostgresFixture db) : QaApiBase(db)
         var p = await JsonAsync(await l.Client.GetAsync("/api/notifications/preferences"));
         Assert.Equal(("EVENING", "22:00", "07:00", Zone),
             (Str(p, "preferredTime"), Str(p, "quietHoursStart"), Str(p, "quietHoursEnd"), Str(p, "timeZone")));
+        Assert.True(p.GetProperty("weeklyFilmAvailable").GetBoolean());
 
         var saved = await l.Client.PutAsJsonAsync("/api/notifications/preferences", Preferences(time: "AFTERNOON", film: false));
         saved.EnsureSuccessStatusCode();

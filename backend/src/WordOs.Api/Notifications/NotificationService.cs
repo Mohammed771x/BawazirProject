@@ -67,7 +67,7 @@ public sealed class NotificationService(
         var settings = await store.GetAsync(ct);
         var preferences = await PreferencesAsync(userId, null, true, settings, clock.GetUtcNow(), ct);
         await db.SaveChangesAsync(ct);
-        return View(preferences, settings);
+        return View(preferences, settings, await missionStore.GetAsync(ct));
     }
 
     public sealed record PreferencesRequest(
@@ -99,10 +99,10 @@ public sealed class NotificationService(
         if (before != preferences.NotificationsEnabled)
             await SwitchedAsync(userId, preferences.NotificationsEnabled, "app", now, ct);
         await db.SaveChangesAsync(ct);
-        return Results.Ok(View(preferences, settings));
+        return Results.Ok(View(preferences, settings, await missionStore.GetAsync(ct)));
     }
 
-    private static object View(NotificationPreferences p, NotificationSettings s) => new
+    private static object View(NotificationPreferences p, NotificationSettings s, DailyMissionSettings missions) => new
     {
         notificationsEnabled = p.NotificationsEnabled,
         preferredTime = p.PreferredTime.ToWire(),
@@ -114,6 +114,8 @@ public sealed class NotificationService(
         dailyMissionNotificationsEnabled = p.DailyMissionNotificationsEnabled,
         weeklyFilmNotificationsEnabled = p.WeeklyFilmNotificationsEnabled,
         progressNotificationsEnabled = p.ProgressNotificationsEnabled,
+        // While the film is off, the app does not offer a choice about it.
+        weeklyFilmAvailable = missions.Enabled && missions.FilmEnabled,
         // What each choice means, so the app can say the hour and not hold it.
         times = Enum.GetValues<PreferredTime>().Select(t => new { time = t.ToWire(), hour = s.HourOf(t) }),
     };
@@ -171,7 +173,7 @@ public sealed class NotificationService(
                 // The learner's own clock, which is what the phone sets it by.
                 localTime = g.Local.ToString("yyyy-MM-dd'T'HH:mm"),
             }),
-            preferences = View(preferences, settings),
+            preferences = View(preferences, settings, await missionStore.GetAsync(ct)),
         };
     }
 

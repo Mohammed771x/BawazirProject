@@ -663,6 +663,7 @@ An edit whose original meaning or sense changed before saving returns
   "skillNotificationsEnabled": true, "reviewNotificationsEnabled": true,
   "dailyMissionNotificationsEnabled": true, "weeklyFilmNotificationsEnabled": true,
   "progressNotificationsEnabled": true,
+  "weeklyFilmAvailable": false,                                // read only: whether the film is switched on
   "times": [{"time": "MORNING", "hour": 8}] }                 // read only
 ```
 

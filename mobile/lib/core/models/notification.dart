@@ -99,6 +99,7 @@ class NotificationPreferences {
     this.mission = true,
     this.film = true,
     this.progress = true,
+    this.filmAvailable = true,
     this.hours = const {
       PreferredTime.morning: 8,
       PreferredTime.afternoon: 14,
@@ -118,6 +119,10 @@ class NotificationPreferences {
   final bool mission;
   final bool film;
   final bool progress;
+
+  /// Whether there is a weekly film to be told about. The server's to say: it
+  /// can be switched off, and a choice about it would then do nothing.
+  final bool filmAvailable;
 
   /// The hour each choice stands for. The server's to decide (R3).
   final Map<PreferredTime, int> hours;
@@ -143,6 +148,7 @@ class NotificationPreferences {
         mission: mission ?? this.mission,
         film: film ?? this.film,
         progress: progress ?? this.progress,
+        filmAvailable: filmAvailable,
         hours: hours,
       );
 
@@ -158,6 +164,7 @@ class NotificationPreferences {
       mission: flag('dailyMissionNotificationsEnabled'),
       film: flag('weeklyFilmNotificationsEnabled'),
       progress: flag('progressNotificationsEnabled'),
+      filmAvailable: json['weeklyFilmAvailable'] == true,
       hours: {
         for (final t in (json['times'] as List<dynamic>? ?? const [])
             .whereType<Map<String, dynamic>>())
