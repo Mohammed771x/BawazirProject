@@ -636,49 +636,44 @@ An edit whose original meaning or sense changed before saving returns
 
 | Method | Path | Body → Response |
 |---|---|---|
-| GET | `/notifications/daily` | → `{reminders:[Reminder]}` — what this learner's phone should schedule (ADR-076) |
+| POST | `/notifications/sync` | `SyncRequest` → `{notifications:[PlannedNotification], preferences:NotificationPreferences}` (ADR-147) |
+| GET | `/notifications/preferences` | → `NotificationPreferences` |
+| PUT | `/notifications/preferences` | the whole object → as saved. `400` `QUIET_HOURS_COVER_TIME`, `INVALID_TIME`, `INVALID_QUIET_HOURS` |
+| GET | `/notifications/daily` | app versions before 1.5.0 only → `{reminders:[{slot, date, hour, minute, kind, message, count}]}` (ADR-076, ADR-090) |
 
-```json
-{ "reminders": [
-    { "slot": "MORNING", "date": "2026-09-14", "hour": 8, "minute": 0,
-      "kind": "WORDS_DUE", "message": "WORDS_DUE_STREAK", "count": 5 },
-    { "slot": "EVENING", "date": "2026-09-14", "hour": 20, "minute": 0,
-      "kind": "WORDS_DUE", "message": "WORDS_DUE_SHORT_SESSION", "count": 0 } ] }
+```jsonc
+// SyncRequest
+{ "timeZone": "Asia/Aden",      // IANA. Unknown or absent: the X-WordOS-Utc-Offset header is used
+  "allowed": true,              // the phone's own permission
+  "enabled": true,              // the switch kept on the phone before 1.5.0; read once, for a learner with no preferences
+  "reports": [                  // ≤ 100. Repeating one is harmless; another learner's id is ignored
+    { "id": "…", "event": "DELIVERED" },
+    { "id": "…", "event": "OPENED", "at": "2026-12-21T17:02:11Z" },
+    { "id": "…", "event": "FAILED", "reason": "not_fired" } ] }  // not_fired | not_allowed
+
+// PlannedNotification — finished text, in the Accept-Language of the request
+{ "id": "…", "type": "SKILL_READY",   // SKILL_READY | DAILY_MISSION | VOCABULARY_REVIEW | WEEKLY_FILM | PROGRESS
+  "title": "Your Listening skill is ready!", "body": "You have 2 words waiting for you. Let's practise!",
+  "deepLink": "/session/listening",   // /session/{skill} | /mission | /weekly-review | /weekly-film | /add-word
+  "localTime": "2026-12-23T20:00" }   // the learner's own clock, no zone
+
+// NotificationPreferences
+{ "notificationsEnabled": true, "preferredTime": "EVENING",   // MORNING | AFTERNOON | EVENING
+  "timeZone": "Asia/Aden", "quietHoursStart": "22:00", "quietHoursEnd": "07:00",
+  "skillNotificationsEnabled": true, "reviewNotificationsEnabled": true,
+  "dailyMissionNotificationsEnabled": true, "weeklyFilmNotificationsEnabled": true,
+  "progressNotificationsEnabled": true,
+  "times": [{"time": "MORNING", "hour": 8}] }                 // read only
 ```
 
-> `kind` is the coarse one — three values, unchanged since ADR-076. `message` is
-> **which of the twenty lines** to say (ADR-090); a client that does not
-> recognise it falls back on `kind`, which is why both are sent. `count` is the
-> number *in that line* and is zero when it has none — what it counts depends on
-> the message (words due, days of a streak, days until the next word ripens), so
-> no client has to guess what it was handed.
+> **There is no push.** The phone raises these itself, offline and with the app
+> closed, so the server writes them in advance and the phone only schedules (R1).
 >
-> Every message is chosen from facts the server holds. Anything that looks
-> backwards — a streak, yesterday, a level that rose — is only ever scheduled for
-> **today's** slots, because these fire up to a week later with no network and a
-> fact that has gone stale is a notification that lies.
-
-> **There is no push.** These are local notifications: the phone sets alarms for
-> itself, fires them offline with the app closed, and has nobody to ask what
-> they should say at the time. So the server decides in advance and the phone
-> only schedules — which is rule R1 applied to a sentence about the future.
->
-> * **One entry per time of day for the next seven days**, each with the count
->   that will be true *at that moment*. A word waiting out a spaced gap is
->   `NOTHING_DUE` on Tuesday and `WORDS_DUE` on Thursday, and both are in the
->   same response.
-> * **`hour`/`minute` are wall-clock**, scheduled in the device's own timezone;
->   a learner means the time on their own phone. The counts are computed against
->   the product's reporting offset.
-> * **`kind`** is a stable key, never a sentence — the server does not know
->   which language the installation reads (ADR-035). `WORDS_DUE` (count = words
->   due), `NOTHING_DUE` (count = words in the pipeline), `NO_WORDS` (count 0,
->   and a different message from `NOTHING_DUE`: never having started is not the
->   same as having nothing due).
-> * **Slots already past are omitted.** A phone handed a past time fires it
->   immediately or drops it silently; neither is a reminder.
-> * Refetched on every app open and resume, and each refresh **replaces** what
->   is pending rather than adding to it.
+> * The response **replaces** everything pending. An empty list clears it.
+> * Asked for when the app arrives, when it is left after a change, and when a
+>   lesson or review is left after one.
+> * The same notification keeps its `id` between calls, reworded if its numbers moved.
+> * Not announced as a change (ADR-094), or it would call for itself.
 
 ## Skill sessions
 
@@ -1304,7 +1299,11 @@ The shapes are in `admin-web/src/api/types.ts`.
 | Method | Path | Response |
 |---|---|---|
 | GET | `/admin/intel/definitions` | the dictionary: `{metrics:[MeasureDef], events:[{name, source, where, meaning}], brief:[{requested, status, where, note}], thresholds}` |
-| GET | `/admin/intel/notifications` | global filters → `{period, kpis, journey, byKind, byHour, trend, users, notes}` |
+| GET | `/admin/intel/notifications?window=` | global filters, and the hours to attribute by (default: the setting) → `{period, windowHours, kpis, totals, byType, byCampaign, byHour, trend, optOut, preferredTimes, users, legacy}` (ADR-147). `legacy` is the old reminders' `{kpis, journey, byKind, …}`, or null |
+| GET, PUT | `/admin/intel/notifications/settings` | as `/missions/settings`, over `NotificationSettings`. PUT is Owner only, audited |
+| GET | `/admin/intel/notifications/campaigns` | `{canEdit, maxTitle, maxBody, situations:[{situation, type, typeLabel, deepLink, variables}], campaigns:[{id, campaignName, situation, language, titleTemplate, bodyTemplate, isActive, previewTitle, previewBody, …}]}` |
+| POST | `/admin/intel/notifications/campaigns` | `{campaignName, situation, language, titleTemplate, bodyTemplate}` → the campaign. Owner only |
+| PUT | `/admin/intel/notifications/campaigns/{id}` | `{titleTemplate, bodyTemplate, isActive}` → the campaign. Owner only; 400 for a variable the situation does not have |
 | GET | `/admin/intel/missions` | global filters → `{period, kpis, byType, modes, trend, hardest, films}` (ADR-145) |
 | GET | `/admin/intel/missions/settings` | `{settings, defaults, updatedAt, canEdit}` |
 | PUT | `/admin/intel/missions/settings` | the whole `settings` object → as above. Owner only, audited. 400 names the fields out of range |

@@ -5,7 +5,7 @@ import 'package:wordos/app/wordos_app.dart';
 import 'package:wordos/core/api/api_providers.dart';
 import 'package:wordos/core/api/server_revision.dart';
 import 'package:wordos/core/notifications/notification_scheduler.dart';
-import 'package:wordos/core/notifications/reminder_providers.dart';
+import 'package:wordos/core/notifications/notification_controller.dart';
 import 'package:wordos/core/storage/app_preferences.dart';
 import 'package:wordos/core/storage/preferences_providers.dart';
 import 'package:wordos/core/storage/token_store.dart';
@@ -51,6 +51,17 @@ class FakeNotificationScheduler implements NotificationScheduler {
   List<ScheduledNotification> scheduled = const [];
 
   int cancelCount = 0;
+
+  /// Those the phone has not raised yet. Null means all that were scheduled,
+  /// as if no time had passed.
+  Set<int>? stillPending;
+
+  @override
+  String? timeZone = 'Asia/Aden';
+
+  @override
+  Future<Set<int>> pendingIds() async =>
+      stillPending ?? {for (final n in scheduled) n.id};
 
   /// Set by a test to stand for a learner who said no to notifications.
   bool permissionGranted = true;

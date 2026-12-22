@@ -4,6 +4,7 @@ using WordOs.Domain.Common;
 using WordOs.Domain.Levels;
 using WordOs.Domain.Lexicon;
 using WordOs.Domain.Missions;
+using WordOs.Domain.Notifications;
 using WordOs.Domain.Placement;
 using WordOs.Domain.Review;
 using WordOs.Domain.Progress;
@@ -151,6 +152,15 @@ public class WordOsDbContext(
     public DbSet<RewardStep> RewardSteps => Set<RewardStep>();
 
     public DbSet<RewardProfile> RewardProfiles => Set<RewardProfile>();
+
+    // ── Notifications (ADR-147) ─────────────────────────────────────────────
+    public DbSet<NotificationPreferences> NotificationPreferences => Set<NotificationPreferences>();
+
+    public DbSet<NotificationCampaign> NotificationCampaigns => Set<NotificationCampaign>();
+
+    public DbSet<NotificationLog> NotificationLogs => Set<NotificationLog>();
+
+    public DbSet<NotificationEvent> NotificationEvents => Set<NotificationEvent>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -666,6 +676,10 @@ public class WordOsDbContext(
             e.HasIndex(x => x.DailyMissionId);
             e.HasOne<DailyMission>().WithMany()
                 .HasForeignKey(x => x.DailyMissionId).OnDelete(DeleteBehavior.SetNull);
+            // Few rows carry one, so the index holds only those.
+            e.HasIndex(x => x.NotificationId).HasFilter("\"NotificationId\" IS NOT NULL");
+            e.HasOne<NotificationLog>().WithMany()
+                .HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.SetNull);
 
             // Both are computed views over Items. Left alone, EF discovers them
             // as extra navigations and adds a second, shadow foreign key —
@@ -726,6 +740,10 @@ public class WordOsDbContext(
             e.HasIndex(x => x.DailyMissionId);
             e.HasOne<DailyMission>().WithMany()
                 .HasForeignKey(x => x.DailyMissionId).OnDelete(DeleteBehavior.SetNull);
+            // Few rows carry one, so the index holds only those.
+            e.HasIndex(x => x.NotificationId).HasFilter("\"NotificationId\" IS NOT NULL");
+            e.HasOne<NotificationLog>().WithMany()
+                .HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.SetNull);
         });
 
         b.Entity<WeeklyReviewItem>(e =>
@@ -928,6 +946,89 @@ public class WordOsDbContext(
             e.Property(x => x.ValueJson).HasColumnType("jsonb").IsRequired();
             e.HasOne<User>().WithMany()
                 .HasForeignKey(x => x.UpdatedBy).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ── Notifications (ADR-147) ─────────────────────────────────────────
+        //
+        // Read by nothing that decides anything about a word: deleting all of
+        // it would cost a learner their reminders and none of their progress.
+        b.Entity<NotificationPreferences>(e =>
+        {
+            e.ToTable("user_notification_preferences");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.PreferredTime).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.TimeZone).HasMaxLength(64).IsRequired();
+            e.Ignore(x => x.Quiet);
+            e.HasOne<User>().WithOne()
+                .HasForeignKey<NotificationPreferences>(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<NotificationCampaign>(e =>
+        {
+            e.ToTable("notification_campaigns");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CampaignName).HasMaxLength(64).IsRequired();
+            e.Property(x => x.NotificationType).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.Situation).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.Language).HasMaxLength(2);
+            e.Property(x => x.TitleTemplate).HasMaxLength(NotificationCampaign.MaxTitle).IsRequired();
+            e.Property(x => x.BodyTemplate).HasMaxLength(NotificationCampaign.MaxBody).IsRequired();
+            e.Property(x => x.DeepLink).HasMaxLength(64).IsRequired();
+            e.HasIndex(x => new { x.CampaignName, x.Language }).IsUnique();
+            e.HasData(NotificationSeed.Campaigns);
+        });
+
+        b.Entity<NotificationLog>(e =>
+        {
+            e.ToTable("notification_logs");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.NotificationType).HasConversion<string>().HasMaxLength(24);
+            e.Property(x => x.Situation).HasConversion<string>().HasMaxLength(24);
+            // Templates are bounded; a list of three words added to one is not
+            // bounded by them.
+            e.Property(x => x.Title).HasMaxLength(256).IsRequired();
+            e.Property(x => x.Body).HasMaxLength(512).IsRequired();
+            e.Property(x => x.DeepLink).HasMaxLength(64).IsRequired();
+            e.Property(x => x.RelatedSkill).HasConversion<string?>().HasMaxLength(16);
+            e.Property(x => x.DutyKey).HasMaxLength(64).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.FailureReason).HasMaxLength(48);
+
+            // One duty, one notification — settled here and not by looking
+            // first, because two phones of one learner ask at the same moment.
+            e.HasIndex(x => new { x.UserId, x.DutyKey }).IsUnique()
+                .HasFilter("\"Status\" NOT IN ('Cancelled', 'Failed')")
+                .HasDatabaseName("ix_notification_logs_one_per_duty");
+            e.HasIndex(x => new { x.UserId, x.ScheduledAt });
+            e.HasIndex(x => new { x.UserId, x.OpenedAt }).HasFilter("\"OpenedAt\" IS NOT NULL");
+            // Finding the ones whose time has come.
+            e.HasIndex(x => x.ScheduledAt).HasFilter("\"Status\" = 'Scheduled'")
+                .HasDatabaseName("ix_notification_logs_scheduled");
+
+            e.HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<NotificationCampaign>().WithMany()
+                .HasForeignKey(x => x.CampaignId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Word>().WithMany()
+                .HasForeignKey(x => x.RelatedWordId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<DailyMission>().WithMany()
+                .HasForeignKey(x => x.DailyMissionId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<NotificationEvent>(e =>
+        {
+            e.ToTable("notification_events");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.EventType).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.EventProperties).HasColumnType("jsonb");
+            e.HasIndex(x => x.NotificationId);
+            e.HasIndex(x => new { x.UserId, x.Timestamp });
+            e.HasIndex(x => x.SubjectId).HasFilter("\"SubjectId\" IS NOT NULL");
+            e.HasOne<NotificationLog>().WithMany()
+                .HasForeignKey(x => x.NotificationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         b.Entity<LexiconEntry>(e =>

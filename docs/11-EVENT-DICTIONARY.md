@@ -96,7 +96,7 @@ PostgreSQL computes the same value with `md5(key)::uuid`.
 | `audio_played`, `audio_replayed`, `audio_paused`, `audio_completed` | the control was used, or the clip ended | |
 | `hint_used` | asked for a spelling hint | `step` |
 | `feedback_viewed` | moved on from Writing feedback | time it was read |
-| `notification_opened` | tapped a reminder | |
+| `notification_opened` | tapped a notification. From 1.5.0 the server writes it, from the phone's report; earlier builds send it themselves and cannot say which | `notificationId`, `type` |
 | `api_error` | a request failed as the learner saw it | code, route without ids |
 | `screen_viewed`, `empty_state_shown` | reserved; nothing sends them | |
 
@@ -125,7 +125,12 @@ decided once per word, when the exercise ends.
 `writing_evaluated`, `speaking_turn`, `speaking_word_evaluated` (why a judgement
 went the way it did), `review_answered`, `session_abandoned` (an exercise left,
 answered in or not; written before its row is deleted), `ai_call`,
-`reminders_planned`.
+`reminders_planned` (builds before 1.5.0),
+`notifications_turned_off`, `notifications_turned_on` (`where`: `app` or `system`, and
+the last notification received).
+
+The life of each notification is in `notification_logs` and `notification_events`, not
+here (ADR-147).
 
 ### Exercise dimensions (ADR-150)
 

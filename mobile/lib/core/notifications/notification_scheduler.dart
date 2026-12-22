@@ -7,10 +7,8 @@ import '../analytics/app_signals.dart';
 
 /// One notification, already written, waiting for a time.
 ///
-/// [title] and [body] are finished sentences in the learner's language: by the
-/// time one of these exists the decision of *what to say* has been made (the
-/// server) and the decision of *how to say it* has been made (AppStrings). This
-/// layer only knows when.
+/// [title] and [body] are finished sentences in the learner's language, made by
+/// the server (ADR-147). This layer only knows when.
 @immutable
 class ScheduledNotification {
   const ScheduledNotification({
@@ -18,6 +16,7 @@ class ScheduledNotification {
     required this.title,
     required this.body,
     required this.at,
+    this.payload,
   });
 
   /// Stable within one scheduling pass. Every pass cancels what it replaces, so
@@ -29,6 +28,9 @@ class ScheduledNotification {
   /// Local wall-clock time. The device's own timezone, because that is what a
   /// learner means by "eight in the morning".
   final DateTime at;
+
+  /// Handed back when this one is tapped.
+  final String? payload;
 }
 
 /// What the app can ask the phone to do about notifications.
@@ -48,6 +50,12 @@ abstract class NotificationScheduler {
   /// [askAgain] — the learner has just switched reminders on — asked again.
   Future<bool> initialize({bool askAgain = false});
 
+  /// This phone's timezone by its IANA name, once [initialize] has run.
+  String? get timeZone;
+
+  /// The [ScheduledNotification.id]s the system has not raised yet.
+  Future<Set<int>> pendingIds();
+
   /// Replaces every reminder this app has pending with [notifications].
   ///
   /// Replaces rather than adds, always. These are refreshed each time the app
@@ -57,7 +65,7 @@ abstract class NotificationScheduler {
   /// something the server no longer believes.
   Future<void> schedule(List<ScheduledNotification> notifications);
 
-  /// Removes every pending reminder. What "turn reminders off" does.
+  /// Removes every pending reminder.
   Future<void> cancelAll();
 }
 
@@ -79,8 +87,8 @@ class DeviceNotificationScheduler implements NotificationScheduler {
   /// so they are said in a way that makes sense out of context.
   static const _channel = AndroidNotificationChannel(
     'wordos.reminders',
-    'Daily reminders',
-    description: 'Your morning and evening practice reminders.',
+    'Learning reminders',
+    description: 'When a skill, your daily mission or a review is ready.',
     importance: Importance.defaultImportance,
   );
 
@@ -95,13 +103,7 @@ class DeviceNotificationScheduler implements NotificationScheduler {
       // exactly what a timezone is for. Without this every reminder would be
       // scheduled in UTC and arrive at the wrong hour everywhere but London.
       tz_data.initializeTimeZones();
-      try {
-        final zone = await FlutterTimezone.getLocalTimezone();
-        tz.setLocalLocation(tz.getLocation(zone.identifier));
-      } catch (_) {
-        // A zone name the database does not have. UTC is wrong but working;
-        // refusing to schedule anything would be worse.
-      }
+      await _readTimeZone();
 
       await _plugin.initialize(
         settings: const InitializationSettings(
@@ -117,13 +119,14 @@ class DeviceNotificationScheduler implements NotificationScheduler {
         ),
         // A tap is reported for the admin area — whether reminders bring
         // anyone back is one of the questions it exists to answer (ADR-125).
-        onDidReceiveNotificationResponse: (_) => AppSignals.notificationTapped(),
+        onDidReceiveNotificationResponse: (r) =>
+            AppSignals.notificationTapped(r.payload),
       );
 
       // Opened from a reminder while the app was not running at all.
       final launch = await _plugin.getNotificationAppLaunchDetails();
       if (launch?.didNotificationLaunchApp ?? false) {
-        AppSignals.notificationTapped();
+        AppSignals.notificationTapped(launch?.notificationResponse?.payload);
       }
 
       await _plugin
@@ -132,6 +135,9 @@ class DeviceNotificationScheduler implements NotificationScheduler {
           ?.createNotificationChannel(_channel);
 
       _ready = true;
+    } else {
+      // The app can stay alive through a flight.
+      await _readTimeZone();
     }
 
     final android = _plugin.resolvePlatformSpecificImplementation<
@@ -161,6 +167,26 @@ class DeviceNotificationScheduler implements NotificationScheduler {
   }
 
   @override
+  String? timeZone;
+
+  Future<void> _readTimeZone() async {
+    try {
+      final zone = (await FlutterTimezone.getLocalTimezone()).identifier;
+      if (zone == timeZone) return;
+      timeZone = zone;
+      tz.setLocalLocation(tz.getLocation(zone));
+    } catch (_) {
+      // A zone name the database does not have. UTC is wrong but working;
+      // refusing to schedule anything would be worse.
+    }
+  }
+
+  @override
+  Future<Set<int>> pendingIds() async => {
+        for (final p in await _plugin.pendingNotificationRequests()) p.id,
+      };
+
+  @override
   Future<void> schedule(List<ScheduledNotification> notifications) async {
     await cancelAll();
 
@@ -172,6 +198,7 @@ class DeviceNotificationScheduler implements NotificationScheduler {
         id: notification.id,
         title: notification.title,
         body: notification.body,
+        payload: notification.payload,
         scheduledDate: at,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(

@@ -1,8 +1,9 @@
 import { RotateCcw, Save } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
 import type { MissionSettings, MissionSettingsView, MissionsPage as Data, ReinforcementMode } from '../api/types'
 import { BarChart, ChartFrame, LineChart, seriesColor } from '../components/charts/Charts'
+import { SettingRow as Row } from '../components/SettingRow'
 import { Card, Empty, KpiTile, Loader, Tabs } from '../components/ui'
 import { filterKey, useFilters } from '../lib/filters'
 import { formatDate, formatDateTime, formatValue } from '../lib/format'
@@ -232,12 +233,3 @@ function Form({ view }: { view: MissionSettingsView }) {
 
 type NumberKey = { [K in keyof MissionSettings]: MissionSettings[K] extends number ? K : never }[keyof MissionSettings]
 type FlagKey = { [K in keyof MissionSettings]: MissionSettings[K] extends boolean ? K : never }[keyof MissionSettings]
-
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return (
-    <div className="row between" style={{ gap: 12, flexWrap: 'wrap' }}>
-      <div style={{ minWidth: 0 }}><div style={{ fontSize: 13.5 }}>{label}</div>{hint && <div className="muted" style={{ fontSize: 12 }}>{hint}</div>}</div>
-      {children}
-    </div>
-  )
-}

@@ -68,6 +68,26 @@ public class SkillSession
     /// </remarks>
     public Guid? DailyMissionId { get; private set; }
 
+    /// <summary>
+    /// When the learner last came back to it unfinished (ADR-147), or null.
+    /// </summary>
+    /// <remarks>
+    /// An exercise opened from a notification is often one left open days
+    /// before, and nothing else here says it was picked up again.
+    /// </remarks>
+    public DateTimeOffset? ResumedAt { get; private set; }
+
+    public void Resume(DateTimeOffset now) => ResumedAt = now;
+
+    /// <summary>
+    /// The notification that brought the learner to it (ADR-147), or null.
+    /// Read by the reports and by nothing that decides anything about a word.
+    /// </summary>
+    public Guid? NotificationId { get; private set; }
+
+    /// <summary>Credits the notification it began from. The first one keeps it.</summary>
+    public void CameFrom(Guid notificationId) => NotificationId ??= notificationId;
+
     /// <summary>The passage or audio script, for Reading and Listening.</summary>
     public string? ContentText { get; private set; }
 

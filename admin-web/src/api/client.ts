@@ -1,8 +1,9 @@
 import type {
   DifficultyFilters, DifficultyReport, AiConversation, AiMessage, AttentionGroups, AuditItem, Behavior, ChangeDetail, DayDetail, ChangeInput, ChangeRow, CohortSide, DecisionDetail,
   DecisionInput, DecisionRow, Definitions, FeedbackPage, Filters, FrictionDetail,
-  AchievementInput, RewardSettings, RewardSettingsView, RewardsPage,
-  InquirySummary, Investigation, Learning, Meta, MissionSettings, MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session, SkillDetail,
+  AchievementInput, RewardSettings, RewardSettingsView, RewardsPage, InquirySummary, Investigation, Learning, Meta, MissionSettings,
+  MissionSettingsView, MissionsPage, NotificationsPage, Overview, Retention, Session, SkillDetail, CampaignInput, NotificationCampaign,
+  NotificationCampaigns, NotificationSettings, NotificationSettingsView,
   SystemInfo, EventValidation, FunnelReport, StoppedWord, UserRow, TimelineEvent, User360, UsersList,
 } from './types'
 
@@ -47,7 +48,12 @@ export interface AdminApi {
   setFollowUp(id: string, on: string | null): Promise<void>
   rerun(id: string): Promise<Investigation>
   definitions(): Promise<Definitions>
-  notifications(f: Filters): Promise<NotificationsPage>
+  notifications(f: Filters, windowHours?: number): Promise<NotificationsPage>
+  notificationSettings(): Promise<NotificationSettingsView>
+  saveNotificationSettings(s: NotificationSettings): Promise<NotificationSettingsView>
+  notificationCampaigns(): Promise<NotificationCampaigns>
+  editNotificationCampaign(id: string, c: { titleTemplate: string; bodyTemplate: string; isActive: boolean }): Promise<NotificationCampaign>
+  addNotificationCampaign(c: CampaignInput): Promise<NotificationCampaign>
   missions(f: Filters): Promise<MissionsPage>
   missionSettings(): Promise<MissionSettingsView>
   saveMissionSettings(s: MissionSettings): Promise<MissionSettingsView>
@@ -273,7 +279,16 @@ export class HttpAdminApi implements AdminApi {
   }
   rerun = (id: string) => this.request<Investigation>(`/admin/intel/inquiries/${id}/rerun`, { method: 'POST' })
   definitions = () => this.request<Definitions>('/admin/intel/definitions')
-  notifications = (f: Filters) => this.request<NotificationsPage>(`/admin/intel/notifications${query({ ...f })}`)
+  notifications = (f: Filters, windowHours?: number) =>
+    this.request<NotificationsPage>(`/admin/intel/notifications${query({ ...f, window: windowHours })}`)
+  notificationSettings = () => this.request<NotificationSettingsView>('/admin/intel/notifications/settings')
+  saveNotificationSettings = (s: NotificationSettings) =>
+    this.request<NotificationSettingsView>('/admin/intel/notifications/settings', { method: 'PUT', body: JSON.stringify(s) })
+  notificationCampaigns = () => this.request<NotificationCampaigns>('/admin/intel/notifications/campaigns')
+  editNotificationCampaign = (id: string, c: { titleTemplate: string; bodyTemplate: string; isActive: boolean }) =>
+    this.request<NotificationCampaign>(`/admin/intel/notifications/campaigns/${id}`, { method: 'PUT', body: JSON.stringify(c) })
+  addNotificationCampaign = (c: CampaignInput) =>
+    this.request<NotificationCampaign>('/admin/intel/notifications/campaigns', { method: 'POST', body: JSON.stringify(c) })
   missions = (f: Filters) => this.request<MissionsPage>(`/admin/intel/missions${query({ ...f })}`)
   missionSettings = () => this.request<MissionSettingsView>('/admin/intel/missions/settings')
   saveMissionSettings = (s: MissionSettings) =>

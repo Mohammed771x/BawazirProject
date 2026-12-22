@@ -1,7 +1,10 @@
+using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using WordOs.Api.Notifications;
 using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
+using WordOs.Domain.Notifications;
 using WordOs.Domain.Review;
 using WordOs.Domain.Reminders;
 using WordOs.Domain.Users;
@@ -11,7 +14,8 @@ using WordOs.Infrastructure.Persistence;
 namespace WordOs.Api.Endpoints;
 
 /// <summary>
-/// The daily reminders this learner's phone should raise (ADR-076).
+/// The notifications this learner's phone should raise: <c>/sync</c> since
+/// ADR-147, <c>/daily</c> for the builds before it.
 /// </summary>
 /// <remarks>
 /// A local notification is fired by the device, usually with no network and
@@ -78,12 +82,68 @@ public static class NotificationEndpoints
     public static IEndpointRouteBuilder MapNotificationEndpoints(
         this IEndpointRouteBuilder app)
     {
+        // Builds before 1.5.0. Kept while phones that have not updated ask for it.
         app.MapGet("/api/notifications/daily", GetAsync)
             .RequireAuthorization()
             .WithTags("Notifications");
 
+        var group = app.MapGroup("/api/notifications").RequireAuthorization().WithTags("Notifications");
+        group.MapPost("/sync", SyncAsync);
+        group.MapGet("/preferences", async (ClaimsPrincipal me, NotificationService notifications, CancellationToken ct) =>
+            me.UserId() is { } id ? Results.Ok(await notifications.GetPreferencesAsync(id, ct)) : Results.Unauthorized());
+        group.MapPut("/preferences", async (
+                NotificationService.PreferencesRequest wanted, ClaimsPrincipal me, NotificationService notifications,
+                CancellationToken ct) =>
+            me.UserId() is { } id ? await notifications.SavePreferencesAsync(id, wanted, ct) : Results.Unauthorized());
+
         return app;
     }
+
+    // ── The exchange with the phone (ADR-147) ────────────────────────────────
+
+    /// <summary>Most reports one request may carry: far more than a phone holds.</summary>
+    private const int MaxReports = 100;
+
+    public sealed record ReportDto(
+        Guid Id, [property: Required, StringLength(16)] string Event, DateTimeOffset? At = null,
+        [property: StringLength(48)] string? Reason = null);
+
+    /// <param name="TimeZone">The phone's zone by its IANA name.</param>
+    /// <param name="Allowed">Whether the phone's own settings let this app show anything.</param>
+    /// <param name="Enabled">
+    /// The switch the phone kept before preferences moved to the account. Read
+    /// once, for a learner who has none stored.
+    /// </param>
+    public sealed record SyncRequest(
+        [property: StringLength(64)] string? TimeZone = null, bool Allowed = true, bool Enabled = true,
+        IReadOnlyList<ReportDto>? Reports = null);
+
+    private static async Task<IResult> SyncAsync(
+        SyncRequest request, HttpRequest http, ClaimsPrincipal principal, NotificationService notifications,
+        CancellationToken ct)
+    {
+        if (!MiniValidator.TryValidate(request, out var errors)) return Results.ValidationProblem(errors);
+        if (principal.UserId() is not { } userId) return Results.Unauthorized();
+        if (request.Reports is { Count: > MaxReports })
+            return Problems.BadRequest("BATCH_TOO_LARGE", $"Send at most {MaxReports} reports at a time.");
+
+        // What this build does not know is skipped, not refused: a phone that
+        // is ahead of the server still needs its notifications.
+        var reports = (request.Reports ?? []).Select(r => (r, Event: r.Event switch
+            {
+                "DELIVERED" => NotificationEventType.Delivered,
+                "OPENED" => NotificationEventType.Opened,
+                "FAILED" => NotificationEventType.Failed,
+                _ => (NotificationEventType?)null,
+            }))
+            .Where(x => x.Event is not null)
+            .Select(x => new NotificationReport(x.r.Id, x.Event!.Value, x.r.At, x.r.Reason)).ToList();
+
+        return Results.Ok(await notifications.SyncAsync(
+            userId, request.TimeZone, LearnerLanguage.From(http), request.Allowed, request.Enabled, reports, ct));
+    }
+
+    // ── What an older build asks for ─────────────────────────────────────────
 
     private static async Task<IResult> GetAsync(
         ClaimsPrincipal principal,

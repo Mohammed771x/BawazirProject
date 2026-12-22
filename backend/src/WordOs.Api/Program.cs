@@ -11,6 +11,7 @@ using WordOs.Api.Missions;
 using WordOs.Api.Progress;
 using WordOs.Api.Reports;
 using WordOs.Api.Rewards;
+using WordOs.Api.Notifications;
 using WordOs.Api.Endpoints;
 using WordOs.Application.Abstractions;
 using WordOs.Domain.Common;
@@ -269,6 +270,10 @@ builder.Services.AddOptions<WeeklyReportOptions>().BindConfiguration("WeeklyRepo
 builder.Services.AddScoped<WeeklyReportService>();
 if (!builder.Environment.IsEnvironment("Testing")) builder.Services.AddHostedService<WeeklyReportWorker>();
 builder.Services.AddScoped<FilmProducer>();
+// ── Notifications (ADR-147) ──────────────────────────────────────────────────
+builder.Services.AddScoped<NotificationSettingsStore>();
+builder.Services.AddScoped<NotificationAttribution>();
+builder.Services.AddScoped<NotificationService>();
 builder.Services.AddSingleton<FilmWorkshop>();
 // Its own timeout: the screenplay may wait out one provider before another.
 builder.Services.AddHttpClient<IFilmScriptWriter, HttpFilmScriptWriter>((provider, client) =>
@@ -666,6 +671,7 @@ app.MapAdminIntelEndpoints();
 app.MapAdminProductEndpoints();
 app.MapAdminAgentEndpoints();
 app.MapAdminMissionEndpoints();
+app.MapAdminNotificationEndpoints();
 app.MapSpeechEndpoints();
 app.MapDailyMissionEndpoints();
 app.MapProgressEndpoints();

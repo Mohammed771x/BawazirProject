@@ -650,16 +650,100 @@ export interface ChangeDetail {
   history: HistoryItem[]
 }
 
+export type NotificationKind = 'SKILL_READY' | 'DAILY_MISSION' | 'VOCABULARY_REVIEW' | 'WEEKLY_FILM' | 'PROGRESS'
+
+/** What became of a set of notifications (ADR-147). `started`/`completed` count notifications; `learners*` count people. */
+export interface NotificationFigures {
+  sent: number
+  delivered: number
+  opened: number
+  failed: number
+  started: number
+  /** Of those, the ones followed by the very activity they asked for. */
+  intended: number
+  completed: number
+  learners: number
+  learnersStarted: number
+  learnersCompleted: number
+  /** Within the window after it was sent, opened or not. */
+  learnersStartedAfter: number
+  learnersCompletedAfter: number
+  ctr: number | null
+  toPractice: number | null
+  toCompletion: number | null
+}
+
 export interface NotificationsPage {
   period: Period
+  windowHours: number
   kpis: Kpi[]
-  journey: { key: string; label: string; count: number }[]
-  byKind: { kind: string; planned: number; opened: number; converted: number }[]
-  byHour: number[]
-  trend: { date: string; opened: number; converted: number }[]
+  totals: NotificationFigures
+  byType: { type: NotificationKind; label: string; figures: NotificationFigures }[]
+  byCampaign: { id: string; name: string; language: 'ar' | 'en'; type: NotificationKind; title: string; isActive: boolean; figures: NotificationFigures }[]
+  byHour: { hour: number; figures: NotificationFigures }[]
+  trend: { date: string; sent: number; opened: number; started: number; completed: number }[]
+  optOut: {
+    turnedOff: number; of: number; rate: number | null; offNow: number; blockedNow: number; learners: number
+    lastType: { type: string; label: string; count: number }[]
+  }
+  preferredTimes: { time: 'MORNING' | 'AFTERNOON' | 'EVENING'; learners: number }[]
   users: UserRow[]
-  notes: string[]
+  /** App versions before 1.5.0, whose taps name no notification. Null when there were none. */
+  legacy: {
+    kpis: Kpi[]
+    journey: { key: string; label: string; count: number }[]
+    notes: string[]
+  } | null
 }
+
+/** Mirrors `NotificationSettings` exactly; the server validates every value. */
+export interface NotificationSettings {
+  enabled: boolean
+  morningHour: number
+  afternoonHour: number
+  eveningHour: number
+  defaultPreferredTime: 'MORNING' | 'AFTERNOON' | 'EVENING'
+  quietFromHour: number
+  quietUntilHour: number
+  horizonDays: number
+  maxPerDay: number
+  maxPerWeek: number
+  reviewEveryDays: number
+  progressEveryDays: number
+  attributionHours: number
+}
+
+export interface NotificationSettingsView {
+  settings: NotificationSettings
+  defaults: NotificationSettings
+  updatedAt: string | null
+  canEdit: boolean
+}
+
+export interface NotificationCampaign {
+  id: string
+  campaignName: string
+  situation: string
+  type: NotificationKind
+  language: 'ar' | 'en'
+  titleTemplate: string
+  bodyTemplate: string
+  deepLink: string
+  isActive: boolean
+  createdAt: string
+  previewTitle: string
+  previewBody: string
+}
+
+export interface NotificationCampaigns {
+  canEdit: boolean
+  maxTitle: number
+  maxBody: number
+  situations: { situation: string; type: NotificationKind; typeLabel: string; deepLink: string; variables: string[] }[]
+  campaigns: NotificationCampaign[]
+}
+
+export interface CampaignInput { campaignName: string; situation: string; language: 'ar' | 'en'; titleTemplate: string; bodyTemplate: string }
 
 /** The Daily Mission, measured apart from the five skills (ADR-145). */
 export interface MissionsPage {

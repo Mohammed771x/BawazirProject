@@ -7221,6 +7221,78 @@ Ten words, B1: 17–24 lines, 63–85 s, 10 of 10 words used, every line voiced,
 - Storage: at most two films' voices per active learner, so up to about 0.8 MB each on
   Neon.
 
+## ADR-147 — Notifications are written by the server, raised by the phone, and judged by the learning they lead to
+
+**Status:** accepted · **Date:** 2026-12-21 · **Replaces** ADR-076's two daily reminders and
+ADR-090's catalogue, for app 1.5.0 and later
+
+**Asked for.** Notifications personal to each learner's state, at a time they choose, that
+never repeat a duty or follow a finished mission, that open the thing they are about, and
+that can be measured by practice started and completed and not by taps.
+
+### Decided
+
+1. **Still local, still no push service** (ADR-076). The phone raises what it was given,
+   offline. What changed is that each one now has a row and an id, so the phone can say
+   what became of it. A push service would add one thing: taking back a notification from
+   a phone that is offline or whose app was never reopened.
+2. **One exchange.** `POST /notifications/sync` carries reports up and the next days down.
+   The phone keeps its reports until the server has answered, so a tap with no signal is
+   not lost.
+3. **The server writes the sentence.** This amends ADR-035 for notifications: the request
+   says which language the app is in, and what was said is stored and compared. Templates
+   are rows the Owner edits, with one or more per situation and language. They say
+   `{words}` and not `{count} words`, because Arabic has four forms.
+4. **"Sent" is the clock's word and "delivered" is the phone's.** A notification whose time
+   came while the phone held it is sent, whether or not anybody returned to say so;
+   otherwise every rate would leave out exactly the learners it failed to bring back.
+   Delivered means the system took it off its pending list, known the next time the app is
+   opened. It is a floor and not a rate.
+5. **A duty is announced once, and the database holds that.** Every notification has a
+   `DutyKey` and a unique index over the live ones. A skill's key is named by the last word
+   to become ready there, so it returns when there is something new in it.
+6. **The count is one lesson's,** the number the hub shows and the exercise opens, and not
+   the backlog. Found on the emulator: "13 words" led to a lesson of six.
+7. **A day with nothing to do gets nothing,** and one with its mission finished gets
+   nothing more. The old "nothing is due today" lines are gone.
+8. **Preferences belong to the account.** ADR-076 kept the switch on the phone, for a
+   learner with two devices. An opt-out nobody can see cannot be measured, and it was
+   forgotten with the installation. A switch turned off before the update stays off. Two
+   phones signed in to one account now both raise the same notifications.
+9. **Attribution is decided by the server.** An exercise, review or film begun within
+   the window (24 hours, a setting) after a tap is credited to the last notification
+   opened, at the moment it begins. `intended` says whether it was the activity asked for.
+   A tap reported late still finds the lesson that followed it. On a cold start it usually
+   is late, and the lesson is often one left open earlier, so `skill_sessions.ResumedAt`
+   records when an exercise was picked up again. Found on the emulator: the tap opened the
+   lesson and nothing was credited.
+10. **Two questions, kept apart.** *Through it* needs the tap. *After it* counts anybody who
+    practised within the window after it was sent. The second includes learners who would
+    have practised anyway, and the page says so.
+
+### Beyond the brief's tables
+
+`progress_notifications_enabled` and `system_permission` on the preferences; `situation`
+and `language` on campaigns; `situation`, `deep_link`, `duty_key` and `failure_reason` on
+logs; `subject_id` on events; and the status `Cancelled`. Column names follow the schema's
+own style (`UserId`), as every table does.
+
+### Consequences
+
+- **Migration `SmartNotifications`**, additive: four tables, 20 campaigns, two nullable
+  columns on `skill_sessions` and one on `weekly_reviews`. Apply it before the deploy.
+- **No AI cost, no new service.** One request when the app opens and one after a lesson.
+  Up to one log row and a handful of event rows a day per active learner.
+- **Not on a timer.** Due rows are marked sent when any phone syncs (ADR-077).
+- **A film's notification does not say the film is ready.** It is made when the app is
+  opened that day (ADR-146), so the sentence says it is waiting.
+- **What still cannot be done:** a learner who finishes the mission with no connection, or
+  on another phone, may be reminded of it once.
+- The old `/notifications/daily`, `ReminderComposer` and `LegacyReminders` stay for
+  builds before 1.5.0. Delete the three together when none is left.
+- Tests: `NotificationPlannerTests.cs` (40), `NotificationTests.cs` (23),
+  `test/notifications_test.dart`.
+
 ## ADR-148 — The learner's own progress: the admin's definitions, in the learner's words
 
 **Status:** accepted · **Date:** 2026-12-21

@@ -148,7 +148,7 @@ public class AdminProductTests(PostgresFixture db) : IAsyncLifetime
         Assert.All(definitions.GetProperty("metrics").EnumerateArray(),
             m => Assert.False(string.IsNullOrWhiteSpace(m.GetProperty("formula").GetString())));
         Assert.Contains(definitions.GetProperty("brief").EnumerateArray(),
-            b => b.GetProperty("requested").GetString() == "notification_sent" && b.GetProperty("status").GetString() == "partial");
+            b => b.GetProperty("requested").GetString() == "content_version" && b.GetProperty("status").GetString() == "partial");
     }
 
     [SkippableFact]
@@ -237,8 +237,11 @@ public class AdminProductTests(PostgresFixture db) : IAsyncLifetime
 
         var learner = await TokenAsync("reminder-learner");
         As(learner);
+        // A build from before 1.5.0: it asks for a list and reports a tap that
+        // names no notification, so it is measured apart (ADR-147).
         (await Client.GetAsync("/api/notifications/daily")).EnsureSuccessStatusCode();
         (await Client.GetAsync("/api/notifications/daily")).EnsureSuccessStatusCode();
+        (await Client.PostAsJsonAsync("/api/events", new { events = new[] { new { name = "notification_opened" } } })).EnsureSuccessStatusCode();
 
         await using (var context = db.CreateContext())
         {
@@ -249,8 +252,8 @@ public class AdminProductTests(PostgresFixture db) : IAsyncLifetime
 
         As(await TokenAsync("reminder-owner", "Owner"));
         var page = await Client.GetFromJsonAsync<JsonElement>("/api/admin/intel/notifications?days=7");
-        Assert.Equal(4, page.GetProperty("journey").GetArrayLength());
-        Assert.Contains(page.GetProperty("notes").EnumerateArray(), n => n.GetString()!.Contains("ADR-076"));
+        Assert.Equal(4, page.GetProperty("legacy").GetProperty("journey").GetArrayLength());
+        Assert.Contains(page.GetProperty("legacy").GetProperty("notes").EnumerateArray(), n => n.GetString()!.Contains("ADR-076"));
     }
 
     [SkippableFact]

@@ -81,6 +81,34 @@
 >    version is settled at that merge.
 > 2. The owner applies the migration(s) on Neon, then push `main`, then release the app.
 
+**Last updated:** 2026-12-21 (notifications — ADR-147)
+
+> **2026-12-21 — Notifications (ADR-147).** On branch `feature/smart-notifications`, in
+> the worktree `.claude/worktrees/notifications`. **Not committed, not deployed.** App
+> **1.5.0+11**.
+> - **What it is.** The server plans a week for each learner, at their chosen time and in
+>   their language, and the phone raises it and reports back. Eight situations, each
+>   opening its own screen. Every notification has a row, and the practice that follows
+>   it is recorded against it. Settings has the learner's choices; the admin page has the
+>   figures, the sentences and the limits.
+> - **Migration:** `SmartNotifications`, additive.
+> - **Verified.** See the end of ADR-147 for tests. The migration up, down and up on a copy
+>   of `wordos_dev`. On the Android 17 emulator against the local API, end to end:
+>   the notification fired with the app closed, the tap opened the exercise and the
+>   mission, and sent, delivered, opened, started and completed were all recorded and
+>   shown in the admin site. On the iPhone 17 simulator: fired with the app closed, opened
+>   the right screen, delivered and opened recorded. Android raises them about two minutes
+>   late, as inexact alarms are.
+> - **Not tried:** a physical phone, Android 13–15, or a day with the film on
+>   outside the API tests.
+>
+> **Next:**
+> 1. The owner approves the commit.
+> 2. The owner applies `SmartNotifications` on Neon (`backend/migrate-neon.sh`), then push `main`.
+> 3. Release app 1.5.0. Until a phone updates it keeps the old two reminders.
+> 4. After two weeks, read الإشعارات and keep the kinds that lead to practice.
+
+
 > **2026-12-19 — The Daily Mission and the weekly film (ADR-145, ADR-146).**
 > On branch `feature/daily-mission`, in the worktree `.claude/worktrees/weekly-film`.
 > **Pushed to `main` 2026-12-19**, after the migration. App 1.4.0 is a tester build only. The demo and exhibition build are kept on `demo/weekly-film`.

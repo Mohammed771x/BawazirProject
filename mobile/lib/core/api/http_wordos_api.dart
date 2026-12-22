@@ -739,13 +739,39 @@ class HttpWordOsApi implements WordOsApi {
   Future<void> deleteWord(String wordId) => _delete('/words/$wordId');
 
   @override
-  Future<List<DailyReminder>> dailyReminders() async {
-    final body = await _get('/notifications/daily', const {});
+  Future<List<PlannedNotification>> syncNotifications({
+    String? timeZone,
+    required bool allowed,
+    required bool enabled,
+    required List<NotificationReport> reports,
+  }) async {
+    // Not `_post`: that announces a change, and this is asked *because* of one.
+    final response =
+        await _guard(() => _dio.post<dynamic>('/notifications/sync', data: {
+              'timeZone': ?timeZone,
+              'allowed': allowed,
+              'enabled': enabled,
+              'reports': [for (final r in reports) r.toJson()],
+            }));
+    return [
+      for (final n in (_asMap(response)['notifications'] as List<dynamic>? ??
+              const [])
+          .whereType<Map<String, dynamic>>())
+        PlannedNotification.fromJson(n),
+    ];
+  }
 
-    return (body['reminders'] as List<dynamic>? ?? const [])
-        .whereType<Map<String, dynamic>>()
-        .map(DailyReminder.fromJson)
-        .toList();
+  @override
+  Future<NotificationPreferences> notificationPreferences() async =>
+      NotificationPreferences.fromJson(
+          await _get('/notifications/preferences', const {}));
+
+  @override
+  Future<NotificationPreferences> saveNotificationPreferences(
+      NotificationPreferences preferences) async {
+    final response = await _guard(() => _dio.put<dynamic>(
+        '/notifications/preferences', data: preferences.toJson()));
+    return NotificationPreferences.fromJson(_asMap(response));
   }
 
   @override

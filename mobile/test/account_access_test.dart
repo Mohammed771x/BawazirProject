@@ -8,7 +8,7 @@ import 'package:wordos/core/api/api_providers.dart';
 import 'package:wordos/app/wordos_app.dart';
 import 'package:wordos/features/auth/session_controller.dart';
 
-import 'package:wordos/core/notifications/reminder_providers.dart';
+import 'package:wordos/core/notifications/notification_controller.dart';
 
 import 'support/test_harness.dart';
 

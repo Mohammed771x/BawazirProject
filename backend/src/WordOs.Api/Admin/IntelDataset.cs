@@ -1,8 +1,11 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using WordOs.Api.Notifications;
 using WordOs.Domain.Analytics;
 using WordOs.Domain.Common;
 using WordOs.Domain.Levels;
 using WordOs.Domain.Missions;
+using WordOs.Domain.Notifications;
 using WordOs.Domain.Review;
 using WordOs.Domain.Rewards;
 using WordOs.Domain.Sessions;
@@ -144,6 +147,14 @@ public sealed class IntelDataset
 
     public sealed record XpRow(Guid UserId, XpReason Reason, int Points, DateTimeOffset OccurredAt);
 
+    /// <summary>Every notification that was not taken back, and what it led to (ADR-147).</summary>
+    public IReadOnlyList<NotificationLog> Notifications { get; init; } = [];
+    public IReadOnlyList<NotificationEvent> NotificationPractice { get; init; } = [];
+    public IReadOnlyList<NotificationPreferences> NotificationPreferences { get; init; } = [];
+
+    /// <summary>The Owner's attribution window, in hours.</summary>
+    public int AttributionHours { get; init; } = new NotificationSettings().AttributionHours;
+
     /// <summary>A weekly film without its screenplay or its voices.</summary>
     public sealed record FilmRow(
         Guid Id, Guid UserId, FilmStatus Status, DateTimeOffset CreatedAt, DateTimeOffset? OpenedAt,
@@ -223,12 +234,25 @@ public sealed class IntelDataset
         var xp = await db.XpTransactions.AsNoTracking().Where(x => ids.Contains(x.UserId))
             .Select(x => new XpRow(x.UserId, x.Reason, x.Points, x.OccurredAt)).ToListAsync(ct);
         var profiles = await db.RewardProfiles.AsNoTracking().Where(p => ids.Contains(p.UserId)).ToListAsync(ct);
+        var notifications = await db.NotificationLogs.AsNoTracking()
+            .Where(n => ids.Contains(n.UserId) && n.Status != NotificationStatus.Cancelled && n.ScheduledAt <= now)
+            .ToListAsync(ct);
+        var practice = await db.NotificationEvents.AsNoTracking()
+            .Where(e => ids.Contains(e.UserId) && (e.EventType == NotificationEventType.PracticeStarted
+                                                   || e.EventType == NotificationEventType.PracticeCompleted))
+            .ToListAsync(ct);
+        var preferences = await db.NotificationPreferences.AsNoTracking()
+            .Where(x => ids.Contains(x.UserId)).ToListAsync(ct);
 
         return new IntelDataset
         {
             Achievements = achievements,
             Xp = xp,
             RewardProfiles = profiles,
+            Notifications = notifications,
+            NotificationPractice = practice,
+            NotificationPreferences = preferences,
+            AttributionHours = await AttributionHoursAsync(db, ct),
             Missions = missions,
             Rounds = rounds,
             RoundAnswers = answers,
@@ -246,6 +270,17 @@ public sealed class IntelDataset
             Events = events,
             Feedback = feedback,
         };
+    }
+
+    /// <summary>What the Owner saved, or the shipped value.</summary>
+    private static async Task<int> AttributionHoursAsync(WordOsDbContext db, CancellationToken ct)
+    {
+        var shipped = new NotificationSettings().AttributionHours;
+        var saved = await db.ProductSettings.AsNoTracking()
+            .Where(s => s.Key == NotificationSettingsStore.Key).Select(s => s.ValueJson).FirstOrDefaultAsync(ct);
+        if (saved is null) return shipped;
+        using var document = JsonDocument.Parse(saved);
+        return document.RootElement.TryGetProperty("attributionHours", out var v) && v.TryGetInt32(out var hours) ? hours : shipped;
     }
 
     // ── Days ─────────────────────────────────────────────────────────────────
@@ -276,6 +311,10 @@ public sealed class IntelDataset
     private Dictionary<Guid, DailyMission>? _missionById;
     public DailyMission? MissionById(Guid id) =>
         (_missionById ??= Missions.ToDictionary(m => m.Id)).GetValueOrDefault(id);
+
+    private ILookup<Guid, NotificationEvent>? _practiceByNotification;
+    public IEnumerable<NotificationEvent> PracticeAfter(Guid notificationId) =>
+        (_practiceByNotification ??= NotificationPractice.ToLookup(e => e.NotificationId))[notificationId];
 
     private ILookup<Guid, WordReinforcement>? _reinforcementsByUser;
     public IEnumerable<WordReinforcement> ReinforcementsOf(Guid userId) =>

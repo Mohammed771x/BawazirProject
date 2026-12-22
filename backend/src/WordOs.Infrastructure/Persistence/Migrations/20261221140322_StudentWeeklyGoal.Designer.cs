@@ -1098,6 +1098,509 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                     b.ToTable("word_reinforcement_history", (string)null);
                 });
 
+            modelBuilder.Entity("WordOs.Domain.Notifications.NotificationCampaign", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BodyTemplate")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("character varying(180)");
+
+                    b.Property<string>("CampaignName")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeepLink")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("NotificationType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Situation")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("TitleTemplate")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignName", "Language")
+                        .IsUnique();
+
+                    b.ToTable("notification_campaigns", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000001"),
+                            BodyTemplate = "لديك {words} بانتظارك. لنتدرّب!",
+                            CampaignName = "skill_ready",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/session/{skill}",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "SkillReady",
+                            Situation = "SkillReady",
+                            TitleTemplate = "مهارة {skill} جاهزة!"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000002"),
+                            BodyTemplate = "You have {words} waiting for you. Let's practise!",
+                            CampaignName = "skill_ready",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/session/{skill}",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "SkillReady",
+                            Situation = "SkillReady",
+                            TitleTemplate = "Your {skill} skill is ready!"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000003"),
+                            BodyTemplate = "جاهز للتدريب الآن: {words}. خمس دقائق تكفي.",
+                            CampaignName = "skill_ready_short",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/session/{skill}",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "SkillReady",
+                            Situation = "SkillReady",
+                            TitleTemplate = "حان وقت {skill}"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000004"),
+                            BodyTemplate = "Ready to practise now: {words}. Five minutes is enough.",
+                            CampaignName = "skill_ready_short",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/session/{skill}",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "SkillReady",
+                            Situation = "SkillReady",
+                            TitleTemplate = "Time for {skill}"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000005"),
+                            BodyTemplate = "أكمل أنشطة اليوم وواصل التقدم نحو المفردات النشطة.",
+                            CampaignName = "mission_waiting",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/mission",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "DailyMission",
+                            Situation = "MissionWaiting",
+                            TitleTemplate = "مهمتك اليومية بانتظارك!"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000006"),
+                            BodyTemplate = "Complete today's learning activities and keep progressing toward Active Vocabulary.",
+                            CampaignName = "mission_waiting",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/mission",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "DailyMission",
+                            Situation = "MissionWaiting",
+                            TitleTemplate = "Your Daily Mission is waiting!"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000007"),
+                            BodyTemplate = "خمس دقائق اليوم تكفي لتتقدّم كلماتك خطوة.",
+                            CampaignName = "mission_waiting_short",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/mission",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "DailyMission",
+                            Situation = "MissionWaiting",
+                            TitleTemplate = "دقائق لمهمة اليوم؟"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000008"),
+                            BodyTemplate = "Five minutes today is enough to move your words forward.",
+                            CampaignName = "mission_waiting_short",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/mission",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "DailyMission",
+                            Situation = "MissionWaiting",
+                            TitleTemplate = "A few minutes for today's mission?"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000009"),
+                            BodyTemplate = "المتبقي لإكمالها: {activities}.",
+                            CampaignName = "mission_unfinished",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/mission",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "DailyMission",
+                            Situation = "MissionUnfinished",
+                            TitleTemplate = "بدأت مهمة اليوم، أكملها"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000010"),
+                            BodyTemplate = "Left to finish it: {activities}.",
+                            CampaignName = "mission_unfinished",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/mission",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "DailyMission",
+                            Situation = "MissionUnfinished",
+                            TitleTemplate = "You've started today's mission"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000011"),
+                            BodyTemplate = "مراجعة مفرداتك جاهزة. اختبر ذاكرتك اليوم!",
+                            CampaignName = "review_challenge",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/weekly-review",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "VocabularyReview",
+                            Situation = "ReviewChallenge",
+                            TitleTemplate = "هل تتذكر كلماتك؟"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000012"),
+                            BodyTemplate = "Your vocabulary review is ready. Test your memory today!",
+                            CampaignName = "review_challenge",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/weekly-review",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "VocabularyReview",
+                            Situation = "ReviewChallenge",
+                            TitleTemplate = "Can you remember your words?"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000013"),
+                            BodyTemplate = "راجعها في دقائق: {word_list}",
+                            CampaignName = "review_difficult",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/mission",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "VocabularyReview",
+                            Situation = "ReviewDifficult",
+                            TitleTemplate = "هل تتذكر هذه الكلمات؟"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000014"),
+                            BodyTemplate = "Go over them in a few minutes: {word_list}",
+                            CampaignName = "review_difficult",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/mission",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "VocabularyReview",
+                            Situation = "ReviewDifficult",
+                            TitleTemplate = "Can you remember these words?"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000015"),
+                            BodyTemplate = "شاهد كلماتك تنبض بالحياة في قصة صُنعت لك.",
+                            CampaignName = "weekly_film",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/weekly-film",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "WeeklyFilm",
+                            Situation = "WeeklyFilm",
+                            TitleTemplate = "قصتك الأسبوعية بانتظارك!"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000016"),
+                            BodyTemplate = "Watch your vocabulary come to life in a story made for you.",
+                            CampaignName = "weekly_film",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/weekly-film",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "WeeklyFilm",
+                            Situation = "WeeklyFilm",
+                            TitleTemplate = "Your weekly English story is waiting!"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000017"),
+                            BodyTemplate = "على بُعد مهارة واحدة: {words}. أكملها اليوم.",
+                            CampaignName = "almost_active",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/session/{skill}",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "Progress",
+                            Situation = "AlmostActive",
+                            TitleTemplate = "اقتربت من المفردات النشطة!"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000018"),
+                            BodyTemplate = "One skill away: {words}. Complete it today.",
+                            CampaignName = "almost_active",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/session/{skill}",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "Progress",
+                            Situation = "AlmostActive",
+                            TitleTemplate = "You're getting closer to Active Vocabulary!"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000019"),
+                            BodyTemplate = "أضف أول كلمة، لن تأخذ منك دقيقة.",
+                            CampaignName = "first_word",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/add-word",
+                            IsActive = true,
+                            Language = "ar",
+                            NotificationType = "Progress",
+                            Situation = "FirstWord",
+                            TitleTemplate = "ابدأ بكلمة واحدة"
+                        },
+                        new
+                        {
+                            Id = new Guid("0c47e700-0000-4000-8000-000000000020"),
+                            BodyTemplate = "Add your first word. It takes less than a minute.",
+                            CampaignName = "first_word",
+                            CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 21, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                            DeepLink = "/add-word",
+                            IsActive = true,
+                            Language = "en",
+                            NotificationType = "Progress",
+                            Situation = "FirstWord",
+                            TitleTemplate = "Start with one word"
+                        });
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Notifications.NotificationEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EventProperties")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("SubjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("Timestamp")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId");
+
+                    b.HasIndex("SubjectId")
+                        .HasFilter("\"SubjectId\" IS NOT NULL");
+
+                    b.HasIndex("UserId", "Timestamp");
+
+                    b.ToTable("notification_events", (string)null);
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Notifications.NotificationLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
+
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("DailyMissionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("DeepLink")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DutyKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(48)
+                        .HasColumnType("character varying(48)");
+
+                    b.Property<string>("NotificationType")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTimeOffset?>("OpenedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RelatedSkill")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("RelatedWordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("ScheduledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Situation")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampaignId");
+
+                    b.HasIndex("DailyMissionId");
+
+                    b.HasIndex("RelatedWordId");
+
+                    b.HasIndex("ScheduledAt")
+                        .HasDatabaseName("ix_notification_logs_scheduled")
+                        .HasFilter("\"Status\" = 'Scheduled'");
+
+                    b.HasIndex("UserId", "DutyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_notification_logs_one_per_duty")
+                        .HasFilter("\"Status\" NOT IN ('Cancelled', 'Failed')");
+
+                    b.HasIndex("UserId", "OpenedAt")
+                        .HasFilter("\"OpenedAt\" IS NOT NULL");
+
+                    b.HasIndex("UserId", "ScheduledAt");
+
+                    b.ToTable("notification_logs", (string)null);
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Notifications.NotificationPreferences", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("DailyMissionNotificationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("NotificationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PreferredTime")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<bool>("ProgressNotificationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<TimeOnly>("QuietHoursEnd")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<TimeOnly>("QuietHoursStart")
+                        .HasColumnType("time without time zone");
+
+                    b.Property<bool>("ReviewNotificationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("SkillNotificationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool?>("SystemPermission")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("WeeklyFilmNotificationsEnabled")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_notification_preferences", (string)null);
+                });
+
             modelBuilder.Entity("WordOs.Domain.Placement.PlacementAnswer", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1215,6 +1718,9 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsPractice")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid?>("NotificationId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("PeriodEnd")
                         .HasColumnType("timestamp with time zone");
 
@@ -1246,6 +1752,9 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DailyMissionId");
+
+                    b.HasIndex("NotificationId")
+                        .HasFilter("\"NotificationId\" IS NOT NULL");
 
                     b.HasIndex("UserId", "IsComplete");
 
@@ -1444,10 +1953,16 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)");
 
+                    b.Property<Guid?>("NotificationId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PromptVersion")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("ResumedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Skill")
                         .IsRequired()
@@ -1477,6 +1992,9 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DailyMissionId");
+
+                    b.HasIndex("NotificationId")
+                        .HasFilter("\"NotificationId\" IS NOT NULL");
 
                     b.HasIndex("UserId", "Skill")
                         .IsUnique()
@@ -2155,6 +2673,54 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("WordOs.Domain.Notifications.NotificationEvent", b =>
+                {
+                    b.HasOne("WordOs.Domain.Notifications.NotificationLog", null)
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("WordOs.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Notifications.NotificationLog", b =>
+                {
+                    b.HasOne("WordOs.Domain.Notifications.NotificationCampaign", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("WordOs.Domain.Missions.DailyMission", null)
+                        .WithMany()
+                        .HasForeignKey("DailyMissionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("WordOs.Domain.Words.Word", null)
+                        .WithMany()
+                        .HasForeignKey("RelatedWordId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("WordOs.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("WordOs.Domain.Notifications.NotificationPreferences", b =>
+                {
+                    b.HasOne("WordOs.Domain.Users.User", null)
+                        .WithOne()
+                        .HasForeignKey("WordOs.Domain.Notifications.NotificationPreferences", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("WordOs.Domain.Placement.PlacementAnswer", b =>
                 {
                     b.HasOne("WordOs.Domain.Placement.PlacementSession", null)
@@ -2178,6 +2744,11 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                     b.HasOne("WordOs.Domain.Missions.DailyMission", null)
                         .WithMany()
                         .HasForeignKey("DailyMissionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("WordOs.Domain.Notifications.NotificationLog", null)
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("WordOs.Domain.Users.User", null)
@@ -2215,6 +2786,11 @@ namespace WordOs.Infrastructure.Persistence.Migrations
                     b.HasOne("WordOs.Domain.Missions.DailyMission", null)
                         .WithMany()
                         .HasForeignKey("DailyMissionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("WordOs.Domain.Notifications.NotificationLog", null)
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("WordOs.Domain.Users.User", null)

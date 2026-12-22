@@ -53,7 +53,7 @@ export function Delta({ value, previous, format, goodWhenUp = true }: {
   )
 }
 
-const BAD_WHEN_UP = new Set(['abandonment', 'failRate', 'dropOff', 'overdue', 'recall_failure'])
+const BAD_WHEN_UP = new Set(['notification_optout_rate', 'abandonment', 'failRate', 'dropOff', 'overdue', 'recall_failure'])
 
 export function KpiTile({ kpi, onClick, goodWhenUp }: { kpi: Kpi; onClick?: () => void; goodWhenUp?: boolean }) {
   return (

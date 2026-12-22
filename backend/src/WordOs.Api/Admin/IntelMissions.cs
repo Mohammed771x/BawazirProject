@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.Extensions.Options;
 using WordOs.Api.Endpoints;
 using WordOs.Api.Missions;
@@ -338,53 +337,14 @@ public static class AdminMissionEndpoints
 
     private static async Task<IResult> SettingsAsync(
         ClaimsPrincipal principal, DailyMissionSettingsStore store, CancellationToken ct) =>
-        AdminIntelEndpoints.Deny(principal) ?? Results.Json(
-            await ViewAsync(store, principal.IsOwner(), ct), DailyMissionSettingsStore.Json);
+        AdminIntelEndpoints.Deny(principal) ?? await store.ViewAsync(principal, ct);
 
-    private static async Task<object> ViewAsync(DailyMissionSettingsStore store, bool canEdit, CancellationToken ct) => new
-    {
-        settings = await store.GetAsync(ct),
-        defaults = store.Deployed,
-        updatedAt = (await store.SavedAsync(ct))?.UpdatedAt,
-        canEdit,
-    };
-
-    /// <summary>
-    /// Replaces the settings whole. Owner only: they decide what every learner
-    /// is shown tomorrow morning.
-    /// </summary>
     /// <remarks>
     /// Nothing is recomputed. Missions already made keep the words they were
     /// made with, and the pipeline reads none of this.
     /// </remarks>
-    private static async Task<IResult> SaveAsync(
-        JsonElement body, ClaimsPrincipal principal, HttpContext http, WordOsDbContext db, DailyMissionSettingsStore store,
-        IConfiguration configuration, TimeProvider clock, CancellationToken ct)
-    {
-        if (!principal.IsOwner())
-            return Problems.Forbidden("FORBIDDEN", "Only the owner may change these settings.");
-
-        DailyMissionSettings? wanted;
-        try
-        {
-            wanted = body.Deserialize<DailyMissionSettings>(DailyMissionSettingsStore.Json);
-        }
-        catch (JsonException)
-        {
-            return Problems.BadRequest("INVALID_SETTINGS", "The settings could not be read.");
-        }
-        if (wanted is null) return Problems.BadRequest("INVALID_SETTINGS", "The settings could not be read.");
-        if (wanted.Problems() is { Count: > 0 } problems)
-            return Results.ValidationProblem(problems.ToDictionary());
-
-        var before = JsonSerializer.SerializeToNode(await store.GetAsync(ct), DailyMissionSettingsStore.Json)!.AsObject();
-        var after = JsonSerializer.SerializeToNode(wanted, DailyMissionSettingsStore.Json)!.AsObject();
-        await store.SaveAsync(wanted, principal.UserId()!.Value, clock.GetUtcNow(), ct);
-
-        var changed = after.Where(x => !JsonNode.DeepEquals(x.Value, before[x.Key])).Select(x => x.Key);
-        await AdminIntelEndpoints.AuditAsync(db, principal, http, configuration, clock,
-            "settings.missions", DailyMissionSettingsStore.Key, string.Join(", ", changed));
-
-        return Results.Json(await ViewAsync(store, true, ct), DailyMissionSettingsStore.Json);
-    }
+    private static Task<IResult> SaveAsync(
+        JsonElement body, ClaimsPrincipal principal, HttpContext http, DailyMissionSettingsStore store,
+        TimeProvider clock, CancellationToken ct) =>
+        store.ReplaceAsync(body, principal, http, "settings.missions", clock, ct);
 }

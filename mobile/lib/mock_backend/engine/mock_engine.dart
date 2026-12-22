@@ -946,150 +946,76 @@ class MockEngine {
     );
   }
 
-  /// The daily reminders this learner's phone should raise (ADR-076).
+  /// The notifications this learner's phone should hold (ADR-147).
   ///
-  /// Mirrors the server: one per time of day for the next week, each carrying
-  /// what will be true *at that moment* rather than what is true now. The
-  /// per-day count is the whole point — a word two days off its next skill is
-  /// not due on Tuesday and is due on Thursday, and a notification the phone
-  /// fires offline can only say either if it was worked out in advance.
-  ///
-  /// The hours are constants here and configuration on the server. This engine
-  /// is a disposable simulation deleted in Phase 7, and rule R3 is about the
-  /// real service's tunables, not about a stand-in for it.
-  List<DailyReminder> dailyReminders(MockUser user) {
-    const morningHour = 8;
-    const eveningHour = 20;
-    const horizonDays = 7;
+  /// A small stand-in for `NotificationPlanner`: one a day at the chosen time,
+  /// the skill that has something due or else the day's mission, and nothing
+  /// at all for a day with nothing in it or a mission already finished.
+  List<PlannedNotification> plannedNotifications(MockUser user) {
+    final wants = user.notifications ?? const NotificationPreferences();
+    if (!wants.enabled) return const [];
 
-    final reminders = <DailyReminder>[];
+    final planned = <PlannedNotification>[];
+    final announced = <SkillType>{};
     final today = now.toLocal();
+    for (var day = 0; day < 7; day++) {
+      final at = DateTime(today.year, today.month, today.day + day,
+          wants.hours[wants.time] ?? 20);
+      if (!at.isAfter(today)) continue;
 
-    for (var day = 0; day < horizonDays; day++) {
-      final date = DateTime(today.year, today.month, today.day + day);
+      void add(String title, String body, String link) =>
+          planned.add(PlannedNotification(
+            id: 'mock-$day-$link',
+            title: title,
+            body: body,
+            localTime: at,
+            deepLink: link,
+          ));
 
-      for (final (slot, hour) in [
-        (ReminderSlot.morning, morningHour),
-        (ReminderSlot.evening, eveningHour),
-      ]) {
-        final at = DateTime(date.year, date.month, date.day, hour);
+      if (user.words.isEmpty) {
+        if (day % 3 == 0) {
+          add('ابدأ بكلمة واحدة', 'أضف أول كلمة، لن تأخذ منك دقيقة.',
+              '/add-word');
+        }
+        continue;
+      }
+      if (day == 0 && dailyMission(user).completed) continue;
 
-        // A phone handed a past time fires it at once or drops it. Neither is
-        // a reminder.
-        if (!at.isAfter(today)) continue;
+      final due = <SkillType, int>{};
+      for (final w in user.words.where((w) =>
+          w.state == WordState.learning &&
+          w.currentSkill != null &&
+          !(w.skills[w.currentSkill]?.availableAt ?? at).isAfter(at))) {
+        due.update(w.currentSkill!, (n) => n + 1, ifAbsent: () => 1);
+      }
+      if (due.isEmpty) continue;
 
-        final due = user.words
-            .where((w) =>
-                w.state == WordState.learning &&
-                !(w.skills[w.currentSkill]?.availableAt ?? at).isAfter(at))
-            .length;
-
-        // Never having started and having nothing due are different things
-        // to say to somebody, so they are different keys.
-        final kind = user.words.isEmpty
-            ? ReminderKind.noWords
-            : due > 0
-                ? ReminderKind.wordsDue
-                : ReminderKind.nothingDue;
-
-        final ripe = user.words
-            .where((w) =>
-                w.reviewPassedAt == null && !_ripensAt(w).isAfter(at))
-            .length;
-
-        final (message, count) = _reminderLine(
-          user: user,
-          kind: kind,
-          due: due,
-          ripe: ripe,
-          morning: slot == ReminderSlot.morning,
-          isToday: day == 0,
-          index: reminders.length,
-          announcedReview: reminders.any(
-              (r) => r.message == ReminderMessage.reviewReady),
-        );
-
-        reminders.add(DailyReminder(
-          slot: slot,
-          date: date,
-          hour: hour,
-          minute: 0,
-          kind: kind,
-          count: count,
-          message: message,
-        ));
+      final fresh = due.keys.where((k) => !announced.contains(k)).firstOrNull;
+      if (fresh != null && wants.skill) {
+        announced.add(fresh);
+        add('مهارة جاهزة!', 'كلمات بانتظارك: ${due[fresh]}. لنتدرّب!',
+            '/session/${fresh.wire.toLowerCase()}');
+      } else if (wants.mission) {
+        add('مهمتك اليومية بانتظارك!',
+            'أكمل أنشطة اليوم وواصل التقدم نحو المفردات النشطة.', '/mission');
       }
     }
-
-    return reminders;
+    return planned;
   }
 
-  /// Which of the twenty lines this reminder says (ADR-090).
-  ///
-  /// A compact stand-in for `ReminderComposer` on the real service, and it
-  /// keeps the two properties that matter to anything built against it: no line
-  /// repeats immediately, and nothing that looks backwards is ever scheduled
-  /// beyond today — because the phone fires these with no network, and a fact
-  /// about yesterday is a guess by Thursday.
-  (ReminderMessage, int) _reminderLine({
-    required MockUser user,
-    required ReminderKind kind,
-    required int due,
-    required int ripe,
-    required bool morning,
-    required bool isToday,
-    required int index,
-    required bool announcedReview,
-  }) {
-    // The challenge opening outranks everything, and is said once.
-    if (ripe > 0 && !announcedReview) {
-      return (ReminderMessage.reviewReady, 0);
+  NotificationPreferences saveNotifications(
+      MockUser user, NotificationPreferences wanted) {
+    int minutes(String clock) =>
+        int.parse(clock.split(':').first) * 60 + int.parse(clock.split(':').last);
+    final from = minutes(wanted.quietFrom);
+    final until = minutes(wanted.quietUntil);
+    final at = (wanted.hours[wanted.time] ?? 20) * 60;
+    if (from != until &&
+        (from < until ? at >= from && at < until : at >= from || at < until)) {
+      throw const ApiException('QUIET_HOURS_COVER_TIME',
+          'The quiet hours cover the time you chose.');
     }
-
-    final options = <(ReminderMessage, int)>[];
-
-    switch (kind) {
-      case ReminderKind.noWords:
-        options.addAll([
-          (ReminderMessage.noWordsFirst, 0),
-          (ReminderMessage.noWordsOneADay, 0),
-        ]);
-      case ReminderKind.wordsDue:
-        if (isToday && user.lastWeeklyReviewAt != null) {
-          options.add((ReminderMessage.wordsDueAfterGoodDay, 0));
-        }
-        final almost = user.words
-            .where((w) =>
-                w.state == WordState.learning &&
-                w.currentSkill == configuration.skillsOrder.last)
-            .length;
-        if (almost > 0) {
-          options.add((ReminderMessage.wordsDueAlmostActive, almost));
-        }
-        if (due == 1) options.add((ReminderMessage.wordsDueOne, 1));
-        options.addAll([
-          (
-            morning
-                ? ReminderMessage.wordsDueMorning
-                : ReminderMessage.wordsDueEvening,
-            0
-          ),
-          (ReminderMessage.wordsDueShortSession, 0),
-          (ReminderMessage.wordsDueCount, due),
-        ]);
-      case ReminderKind.nothingDue:
-        final active =
-            user.words.where((w) => w.state == WordState.active).length;
-        if (active > 0) {
-          options.add((ReminderMessage.nothingDueActiveCount, active));
-        }
-        options.addAll([
-          (ReminderMessage.nothingDueAddOne, 0),
-          (ReminderMessage.nothingDueResting, user.words.length),
-        ]);
-    }
-
-    return options[index % options.length];
+    return user.notifications = wanted;
   }
 
   /// Removes a word from the learner's vocabulary (ADR-071).
@@ -3478,6 +3404,9 @@ class MockUser {
   // Today's mission (ADR-145, ADR-146).
   ReinforcementMode? reinforcedBy;
   DateTime? filmWatchedAt;
+
+  /// What they chose in Settings; null until asked (ADR-147).
+  NotificationPreferences? notifications;
   DateTime? filmReviewedAt;
 
   /// The words of the last finished review, which practice goes over

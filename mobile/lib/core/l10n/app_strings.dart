@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/enums.dart';
 import '../models/journey.dart';
 import '../models/mission.dart';
+import '../models/notification.dart';
 import '../models/progress.dart';
-import '../models/reminder.dart';
 import '../models/review.dart';
 import '../storage/app_preferences.dart';
 import '../storage/preferences_providers.dart';
@@ -113,6 +113,12 @@ class AppStrings {
         'STAFF_ACCOUNT' => _(
             'Staff accounts cannot be deleted from the app.',
             'حسابات فريق العمل لا تُحذف من التطبيق.',
+          ),
+
+        // Notification choices (ADR-147).
+        'QUIET_HOURS_COVER_TIME' => _(
+            'The quiet hours cover the time you chose. Change one of them.',
+            'ساعات الهدوء تشمل الوقت الذي اخترته. غيّر أحدهما.',
           ),
 
         // Adding words.
@@ -1703,208 +1709,47 @@ class AppStrings {
       );
   String get deleteWordDone => _('Word deleted', 'تم حذف الكلمة');
 
-  // ── Daily reminders (ADR-076) ─────────────────────────────────────────────
+  // ── Notifications (ADR-147) ───────────────────────────────────────────────
   //
-  // The words the phone says when the app is not open. The server decides
-  // *which* of these to use and what the number is; this file decides how it
-  // reads (ADR-035) — nothing here is ever sent from the server, which does not
-  // know which language this installation is in.
+  // What a notification says is the server's. This is the screen they are
+  // chosen on.
 
-  String get remindersSection => _('Reminders', 'التذكيرات');
-  String get dailyReminders => _('Daily reminders', 'تذكيرات يومية');
+  String get notificationsSection => _('Notifications', 'الإشعارات');
+  String get learningNotifications =>
+      _('Learning notifications', 'إشعارات التعلم');
 
-  /// Says what the learner actually gets, times included. A switch labelled
-  /// "notifications" leaves them to find out by being interrupted.
-  String get dailyRemindersExplainer => _(
-        'A nudge in the morning and one in the evening, telling you how many '
-        'words are ready. Nothing else.',
-        'تنبيه في الصباح وآخر في المساء يخبرك بعدد الكلمات الجاهزة. لا شيء غير ذلك.',
+  /// Says what the learner gets, so nobody finds out by being interrupted.
+  String get learningNotificationsExplainer => _(
+        'When there is something for you to do, and never after you have done it.',
+        'حين يكون لديك ما تتعلمه، ولا شيء بعد أن تُكمله.',
       );
 
   /// Shown when the phone itself is refusing, which no switch here can undo.
-  String get remindersBlocked => _(
+  String get notificationsBlocked => _(
         'Notifications are turned off for WordOS in your phone settings.',
         'الإشعارات موقوفة لتطبيق WordOS من إعدادات هاتفك.',
       );
 
-  String get reminderTitleMorning => _('Good morning', 'صباح الخير');
-  String get reminderTitleEvening => _('Good evening', 'مساء الخير');
+  String get notificationTime => _('Preferred time', 'الوقت المفضل');
 
-  /// Words are waiting. The number is the point — "you have words waiting" is
-  /// a nag, and "you have 4 words waiting" is a task with an end to it.
-  String reminderWordsDue(int count) => _(
-        count == 1
-            ? '1 word is ready to practise. Five minutes is enough.'
-            : '$count words are ready to practise. Five minutes is enough.',
-        count == 1
-            ? 'لديك كلمة واحدة جاهزة للتدريب. خمس دقائق تكفي.'
-            : 'لديك $count كلمة جاهزة للتدريب. خمس دقائق تكفي.',
-      );
-
-  /// Nothing due, and something learned. Deliberately not an apology for having
-  /// nothing to ask: a day with no words due is the spaced gap working.
-  String reminderNothingDue(int count) => _(
-        'Nothing is due yet — your words are resting. Add a new one today.',
-        'لا شيء مستحق اليوم، كلماتك ترتاح. أضف كلمة جديدة.',
-      );
-
-  /// Never started. A different sentence from "nothing is due", because "you
-  /// have 0 words ready" is true for both and useless to both.
-  String get reminderNoWords => _(
-        'Your vocabulary is empty. Add your first word — it takes a minute.',
-        'قائمتك فارغة. أضف أول كلمة، لن تأخذ منك دقيقة.',
-      );
-
-  /// The twenty lines a reminder can say (ADR-090).
-  ///
-  /// The server chooses which — it is the only side that knows whether there is
-  /// a streak to mention or a level that moved — and this decides how it reads.
-  /// [message] is null on a server that predates the catalogue or a key this
-  /// build has never met, and then [kind] answers instead: three sentences that
-  /// are always true, which is what a fallback has to be.
-  ///
-  /// Written to be read, not to nag. The rules they were written under:
-  ///
-  /// * **Never a reproach.** "You haven't practised in 4 days" is accurate and
-  ///   it makes the app something to avoid. The same fact says "your words are
-  ///   where you left them".
-  /// * **Name the size of the ask, not the size of the backlog.** "Five
-  ///   minutes" is a decision somebody can make standing at a bus stop; "you
-  ///   have 23 words waiting" is a decision to postpone.
-  /// * **The number is a guest, not the host.** It appears where it helps and
-  ///   is absent everywhere else — see how few of these carry one.
-  /// * **Say one thing.** A notification is read in the time it takes to
-  ///   decide whether to swipe it away.
-  String reminderBody(ReminderMessage? message, ReminderKind kind, int count) =>
-      switch (message) {
-        // ── Words are waiting ────────────────────────────────────────────────
-        ReminderMessage.wordsDueCount => reminderWordsDue(count),
-
-        ReminderMessage.wordsDueOne => _(
-            'One word is waiting. That is the whole list.',
-            'كلمة واحدة تنتظرك. هذه كل القائمة.',
-          ),
-
-        // It said "five minutes now beats an hour on Friday", which in Arabic
-        // read as a saying about the day of Jumu'ah. The product owner asked
-        // for it gone (ADR-121): a reminder never borrows a religious frame.
-        // The server no longer sends this key; an old one says the count line.
-        ReminderMessage.wordsDueFiveMinutes => reminderWordsDue(count),
-
-        ReminderMessage.wordsDueShortSession => _(
-            'Five minutes today is enough to move your words forward.',
-            'خمس دقائق اليوم تكفي لتتقدّم كلماتك خطوة.',
-          ),
-
-        ReminderMessage.wordsDueMorning => _(
-            'Start the day with your words, before the day takes the time.',
-            'ابدأ يومك بكلماتك، قبل أن يأخذ اليوم وقته منك.',
-          ),
-
-        ReminderMessage.wordsDueEvening => _(
-            'The day is nearly over, and your words are still waiting.',
-            'اليوم أوشك على الانتهاء، وكلماتك ما زالت تنتظر.',
-          ),
-
-        ReminderMessage.wordsDueStreak => _(
-            '$count days in a row. Today keeps it going.',
-            'ـ$count أيام متتالية. اليوم يكملها.',
-          ),
-
-        // The one line in here with a deadline in it, and the reason the
-        // composer refuses to let the rotation trade it for a gentler one.
-        ReminderMessage.wordsDueStreakAtRisk => _(
-            'Your $count-day run ends at midnight. A few minutes saves it.',
-            'سلسلتك التي بلغت $count أيام تنتهي منتصف الليل. دقائق تكفي لإنقاذها.',
-          ),
-
-        ReminderMessage.wordsDueAfterGoodDay => _(
-            'Yesterday went well. Today is waiting for you.',
-            'الأمس كان جيدًا. واليوم ينتظرك.',
-          ),
-
-        // Never "you have been away for four days". The fact is the same and
-        // the sentence is an accusation.
-        ReminderMessage.wordsDueWelcomeBack => _(
-            'Your words are exactly where you left them. Pick one up.',
-            'كلماتك في مكانها تمامًا كما تركتها. ابدأ بواحدة.',
-          ),
-
-        ReminderMessage.wordsDueLevelRose => _(
-            'Your level went up recently. Today shows whether it holds.',
-            'مستواك ارتفع مؤخرًا. اليوم يثبت إن كان سيصمد.',
-          ),
-
-        ReminderMessage.wordsDueAlmostActive => _(
-            count == 1
-                ? 'One word is a single step from being yours for good.'
-                : '$count words are one step from being yours for good.',
-            count == 1
-                ? 'كلمة واحدة تفصلها خطوة عن أن تصبح لك للأبد.'
-                : 'ـ$count كلمات تفصلها خطوة واحدة عن أن تصبح لك للأبد.',
-          ),
-
-        // ── Nothing due, and that is the design working ──────────────────────
-        ReminderMessage.nothingDueResting => reminderNothingDue(count),
-
-        ReminderMessage.nothingDueAddOne => _(
-            'A quiet day. A good one to add a word you met today.',
-            'يوم هادئ. فرصة لإضافة كلمة قابلتها اليوم.',
-          ),
-
-        ReminderMessage.nothingDueActiveCount => _(
-            count == 1
-                ? 'One word has made it all the way. Nothing due today.'
-                : '$count words have made it all the way. Nothing due today.',
-            count == 1
-                ? 'كلمة واحدة أكملت الطريق حتى النهاية. لا شيء مستحق اليوم.'
-                : 'ـ$count كلمات أكملت الطريق حتى النهاية. لا شيء مستحق اليوم.',
-          ),
-
-        ReminderMessage.nothingDueNextOpens => _(
-            count <= 1
-                ? 'Nothing today — your next words open tomorrow.'
-                : 'Nothing today — your next words open in $count days.',
-            count <= 1
-                ? 'لا شيء اليوم، وكلماتك التالية تفتح غدًا.'
-                : 'لا شيء اليوم، وكلماتك التالية تفتح بعد $count أيام.',
-          ),
-
-        // ── Nothing at all ───────────────────────────────────────────────────
-        ReminderMessage.noWordsFirst => reminderNoWords,
-
-        ReminderMessage.noWordsOneADay => _(
-            'One word a day is three hundred a year. Start with one.',
-            'كلمة واحدة كل يوم تعني ثلاثمئة في السنة. ابدأ بواحدة.',
-          ),
-
-        // ── The weekly challenge (ADR-089) ───────────────────────────────────
-        //
-        // Neither carries a number, by instruction: how many words ripened is
-        // the product's bookkeeping, and a count here would make a quiet week
-        // look like a failure.
-        ReminderMessage.reviewReady => _(
-            'Your words for this week are ready. Start the challenge.',
-            'كلماتك لهذا الأسبوع جاهزة. ابدأ التحدي.',
-          ),
-
-        ReminderMessage.reviewMoreWaiting => _(
-            'There is another group of words waiting. Finish them off.',
-            'ما زالت هناك مجموعة أخرى من الكلمات. أكملها.',
-          ),
-
-        ReminderMessage.openTheApp => _(
-            'A few minutes with your words today?',
-            'دقائق قليلة مع كلماتك اليوم؟',
-          ),
-
-        // A key this build does not know, or a server that predates them all.
-        null => switch (kind) {
-            ReminderKind.wordsDue => reminderWordsDue(count),
-            ReminderKind.nothingDue => reminderNothingDue(count),
-            ReminderKind.noWords => reminderNoWords,
-          },
+  String preferredTime(PreferredTime time) => switch (time) {
+        PreferredTime.morning => _('Morning', 'الصباح'),
+        PreferredTime.afternoon => _('Afternoon', 'الظهيرة'),
+        PreferredTime.evening => _('Evening', 'المساء'),
       };
+
+  String get quietHours => _('Quiet hours', 'ساعات الهدوء');
+  String get quietHoursExplainer =>
+      _('Nothing arrives between these.', 'لا يصلك شيء بينهما.');
+  String get quietFrom => _('From', 'من');
+  String get quietUntil => _('Until', 'إلى');
+
+  String get notifyAbout => _('Notify me about', 'أخبرني عن');
+  String get notifySkill => _('A skill that is ready', 'مهارة أصبحت جاهزة');
+  String get notifyMission => _('My daily mission', 'مهمتي اليومية');
+  String get notifyReview => _('Vocabulary review', 'مراجعة المفردات');
+  String get notifyFilm => _('The weekly film', 'فيلم الأسبوع');
+  String get notifyProgress => _('My progress', 'تقدمي');
 
   // ── Writing your own meaning (ADR-072) ────────────────────────────────────
   String get writeMeaningYourself =>

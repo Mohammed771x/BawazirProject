@@ -74,16 +74,18 @@ Architecture:
 - **`lib/core/l10n/app_strings.dart`** holds all UI copy (English + Arabic, RTL supported).
 
 - **`lib/core/storage/app_preferences.dart`** holds the *only* device-owned state: UI language,
-  theme (ADR-010), whether this phone raises daily reminders (ADR-076), which guided
-  tours it has shown (ADR-128) and which visit it is in (ADR-143). Everything else is server state. Default language is **Arabic**.
+  theme (ADR-010), which guided tours it has shown (ADR-128), which visit it is in
+  (ADR-143) and which notifications it has set and has yet to report on (ADR-147). Everything else is server state. Default language is **Arabic**.
 - **`lib/core/tour/`** is the guided tour's engine; every tour's steps are in
   `lib/features/tour/app_tours.dart`. A screen wraps what a tour points at in a
   `TourAnchor` and its body in a `TourTrigger`. Widget tests start with every tour
   seen; pass `toursSeen: false` to the harness to test one.
-- **`lib/core/notifications/`** schedules the daily reminders. Local notifications only — no
-  Firebase, no push, no device token. The phone fires them offline with the app closed, so the
-  *server* decides what each one says (`GET /api/notifications/daily`) and this layer only
-  translates and schedules. Widget tests pin `notificationSchedulerProvider` to a fake; the real
+- **`lib/core/notifications/`** raises what the server planned (ADR-147). Local notifications
+  only — no Firebase, no push, no device token. The phone fires them offline with the app
+  closed, so the *server* decides when, writes the text and names the deep link
+  (`POST /api/notifications/sync`); this layer schedules them and reports what was shown and
+  opened. The rules are `NotificationPlanner.cs`, the sentences are `notification_campaigns`.
+  A new destination needs a line in `Routes.fromNotification` first. Widget tests pin `notificationSchedulerProvider` to a fake; the real
   one is a platform channel a test binary does not have.
 
 **The local stack.** `./wordos start` brings up the AI service and the API and
